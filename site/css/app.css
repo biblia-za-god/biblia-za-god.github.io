@@ -1,7 +1,7 @@
 :root {
-  --bg: #f7e7d8; --surface: #fcf3ea; --text: #33271f; --muted: #6d5645; --line: #e3cdb8;
-  --accent: #8a4436; --on-accent: #fbf2de; --mark: #f0d5bd; --danger: #96261b;
-  --paper: url(../icons/parchment.jpg) 50% 0 / 1024px; --edge: rgb(150 90 55 / .1); --bar: #fcf3ea;
+  --bg: #eee6dc; --surface: #f5f0e8; --text: #33271f; --muted: #665748; --line: #d9cdbf;
+  --accent: #7c5146; --on-accent: #fbf2de; --mark: #e2d3c3; --danger: #96261b;
+  --paper: url(../icons/parchment.jpg) 50% 0 / 1024px; --edge: rgb(120 90 70 / .06); --bar: #f5f0e8;
   --read: 22px; --tabs: 58px;
   color-scheme: light;
 }
