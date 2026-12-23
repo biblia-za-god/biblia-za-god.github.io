@@ -41,5 +41,3 @@ node tools/build-data.mjs rst.json   # пересобрать данные
 Источник: [bibleapi-bibles-json](https://github.com/bibleapi/bibleapi-bibles-json), файл `rst.json`, 66 канонических книг.
 В источнике перепутаны метки книг у посланий, а стихи пронумерованы по английской системе. Скрипт восстанавливает
 книги по порядку и переводит нумерацию в синодальную. Слова не меняются, только служебные знаки, тире и кавычки.
-
-Шрифт заголовков — [Ponomar](https://github.com/slavonic/ponomar), лицензия SIL OFL 1.1 (`site/fonts/OFL.txt`).
