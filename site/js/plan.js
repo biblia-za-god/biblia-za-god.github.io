@@ -38,8 +38,8 @@ export function summary(day) {
   }
   return out.map(p => `${p.book.short} ${p.from}${p.to > p.from ? '–' + p.to : ''}`).join(' · ');
 }
-// Русский синтез речи читает примерно 14 знаков в секунду
-export const minutes = (day, rate = 1) => Math.max(1, Math.round(PLAN_CHARS[day] / 14 / 60 / rate));
+// Знаков в секунду: синтез речи — примерно 14, чтец Бондаренко — 9,5 (посчитано по его записям)
+export const minutes = (day, rate = 1, speed = 14) => Math.max(1, Math.round(PLAN_CHARS[day] / speed / 60 / rate));
 
 export function plural(n, one, few, many) {
   const a = n % 10, b = n % 100;

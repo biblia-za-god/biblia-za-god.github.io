@@ -78,7 +78,7 @@ const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+A
 export class Recording {
   isRecording = true;
   verses = []; index = 0; playing = false; rate = 1;
-  onchange = () => {}; ontime = () => {}; onfinish = () => {}; onerror = () => {};
+  onchange = () => {}; ontime = () => {}; onfinish = () => {}; onerror = () => {}; onfail = () => {};
   #el = new Audio(); #url = null; #starts = []; #from = 0; #unlocked = false;
 
   constructor() {
@@ -101,17 +101,20 @@ export class Recording {
       this.ontime();
     };
     el.onended = () => { if (!this.#url) return; this.playing = false; this.index = 0; el.currentTime = 0; this.onchange(); this.onfinish(); };
-    el.onerror = () => { if (this.#url) { this.playing = false; this.onchange(); this.onerror('Не удалось открыть запись. Возможно, файл повреждён'); } };
+    el.onerror = () => { if (this.#url) { const was = this.playing; this.playing = false; this.onfail(was); } };
   }
 
   get time() { return this.#url ? this.#el.currentTime || this.#from : 0; }
   get duration() { return this.#url && isFinite(this.#el.duration) ? this.#el.duration : 0; }
 
-  load(verses, blob, index = 0, time = 0) {
-    if (this.#url) URL.revokeObjectURL(this.#url);
+  /** source — сохранённый файл (Blob) или адрес в интернете; из сети звук загружается только после ▶ */
+  load(verses, source, index = 0, time = 0) {
+    if (this.#url?.startsWith('blob:')) URL.revokeObjectURL(this.#url);
     this.verses = verses; this.index = Math.min(Math.max(index, 0), verses.length - 1);
     this.#from = time; this.#starts = []; this.#unlocked = true;
-    this.#url = URL.createObjectURL(blob);
+    const online = typeof source === 'string';
+    this.#url = online ? source : URL.createObjectURL(source);
+    this.#el.preload = online ? 'none' : 'auto';
     this.#el.src = this.#url;
     this.#el.defaultPlaybackRate = this.rate;
     this.onchange();
@@ -131,9 +134,11 @@ export class Recording {
   pause() { this.#el.pause(); if (this.playing) { this.playing = false; this.onchange(); } }
   toggle() { this.#el.paused ? this.play() : this.pause(); }
   jump(i) {
-    if (i < 0 || i >= this.verses.length || !this.#starts.length) return;
-    this.#el.currentTime = this.#starts[i]; this.index = i; this.onchange(); this.ontime();
+    if (i < 0 || i >= this.verses.length) return;
+    this.index = i; this.#from = 0;
+    if (this.#starts.length) this.#el.currentTime = this.#starts[i]; // иначе перейдём, когда запись откроется
+    this.onchange(); this.ontime();
   }
-  seek(delta) { this.#el.currentTime = Math.min(Math.max(0, this.#el.currentTime + delta), this.duration || 0); }
+  seek(delta) { if (this.duration) this.#el.currentTime = Math.min(Math.max(0, this.#el.currentTime + delta), this.duration || 0); }
   setRate(r) { this.rate = r; this.#el.defaultPlaybackRate = this.#el.playbackRate = r; }
 }

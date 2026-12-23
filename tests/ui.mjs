@@ -16,6 +16,10 @@ const url = `http://localhost:${server.address().port}/bibel-app/`;
 const browser = await chromium.launch();
 const { defaultBrowserType, ...iphone } = devices['iPhone 13'];
 const ctx = await browser.newContext({ ...iphone, locale: 'ru-RU', timezoneId: 'Europe/Berlin' });
+// predanie.ru в тестах не трогаем: сначала «недоступен», потом отдаёт тестовый звук
+let site3 = null; const asked = [];
+await ctx.route('https://predanie.ru/**', r => { asked.push(r.request().url()); return site3 ? r.fulfill({ contentType: 'audio/wav', body: site3 }) : r.abort(); });
+const setSource = v => page.evaluate(x => { const s = JSON.parse(localStorage['bible.v1']); s.settings.source = x; localStorage['bible.v1'] = JSON.stringify(s); }, v);
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
@@ -40,6 +44,7 @@ await page.click('text=Начать сегодня');
 await h1('Сегодня'); await wide();
 await page.click('[data-act=tick] >> nth=0');
 assert.equal(await page.locator('.readings .done').count(), 1);
+await setSource('tts');
 await page.reload(); await h1('Сегодня');
 assert.equal(await page.locator('.readings .done').count(), 1, 'отметка сохраняется');
 await shot('2-today');
@@ -84,6 +89,7 @@ assert.equal(await page.locator('.readings .done').count(), 2);
 
 // Своя запись: загрузка, проигрывание, продолжение с места, удаление
 const wav = sec => { const n = 8000 * sec, b = Buffer.alloc(44 + n, 128); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); return b; };
+await setSource('audio'); await page.reload();
 await page.click('[data-tab=books]'); await page.click('.books >> text=Руфь');
 await page.setInputFiles('#files', [['Руфь 10.wav', 3], ['Руфь 1.wav', 60], ['Руфь 2.wav', 3]].map(([name, s]) => ({ name, mimeType: 'audio/wav', buffer: wav(s) })));
 assert.deepEqual(await page.locator('.map span').allTextContents(), ['Руфь 1.wav', 'Руфь 2.wav', 'Руфь 10.wav']);
@@ -115,8 +121,18 @@ await page.waitForFunction(() => speechSynthesis.said.at(-1).text.startsWith('Р
 assert.equal(await page.evaluate(() => speechSynthesis.said.filter(x => x.text.trim()).length) - 1, 0, 'запись и голос не звучат вместе');
 await page.click('[data-act=go][data-step="-1"]'); await h1('Руфь 2');
 await page.click('[data-act=aa]'); await page.click('text=Голос iPhone'); await page.waitForFunction(() => document.querySelector('.pos').textContent.includes(' / '));
-await page.click('[data-act=aa]'); await page.click('text=Запись'); await page.waitForFunction(() => document.querySelector('.pos').textContent.startsWith('−'));
+await page.click('[data-act=aa]'); await page.click('text=Моя запись'); await page.waitForFunction(() => document.querySelector('.pos').textContent.startsWith('−'));
 await page.goto(url + '#/book/rut'); await page.click('[data-act=delBook]'); await page.waitForSelector('text=Добавьте MP3 этой книги');
+
+// Онлайн: звук с сайта загружается только после ▶, следующая глава включается сама
+site3 = wav(20); asked.length = 0;
+await page.goto(url + '#/read/rut/3'); await h1('Руфь 3'); await page.waitForSelector('text=Читает Александр Бондаренко');
+await page.waitForTimeout(200); assert.equal(asked.length, 0, 'без нажатия трафика нет');
+await page.click('[data-act=play]'); await page.waitForFunction(() => /^−0:1\d/.test(document.querySelector('.pos').textContent));
+assert.match(asked[0], /kniga-ruf-2\/03-ruf\.mp3$/); await shot('14-online');
+await page.click('#text p >> nth=16'); await page.click('[data-act=next]'); await h1('Руфь 4');
+await page.waitForSelector('.main[aria-label=Пауза]'); assert.match(asked.at(-1), /04-ruf\.mp3$/);
+await page.goto(url + '#/book/rut');
 
 // Архивы: два ZIP сразу (один сжатый), неканоническая книга, битый файл
 const { execFileSync } = await import('node:child_process');
@@ -133,7 +149,7 @@ with zipfile.ZipFile('Книга пророка Ионы.zip', 'w', zipfile.ZIP_
     z.writestr('Книга Товита/01.wav', w)
 with zipfile.ZipFile('music.zip', 'w') as z: z.writestr('track 1.wav', w)
 open('bad.zip', 'w').write('не архив')`], { cwd: dir, input: wav(5) });
-await page.click('text=Загрузить архив'); await h1('Загрузить записи');
+await page.click('#upload >> text=Загрузить архив'); await h1('Загрузить записи');
 await page.setInputFiles('#zips', ['rut.zip', 'Книга пророка Ионы.zip', 'music.zip', 'bad.zip'].map(name => ({ name, mimeType: 'application/zip', buffer: readFileSync(`${dir}/${name}`) })));
 await page.waitForSelector('#saveZip');
 assert.deepEqual(await page.locator('.map select').evaluateAll(s => s.map(x => x.value)), ['rut', 'jon', '']);

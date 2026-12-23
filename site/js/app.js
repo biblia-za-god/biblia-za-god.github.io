@@ -1,4 +1,5 @@
 import { BOOKS, PLAN } from '../data/index.js';
+import { onlineUrl, ONLINE_PAGE } from '../data/online.js';
 import { state, save, isDone, setDone, onSaveError } from './store.js';
 import * as P from './plan.js';
 import { loadBook, downloadAll, offlineCount } from './offline.js';
@@ -86,7 +87,7 @@ function dayScreen(asked) {
       <a href="${readHref(r.id, r.ch, day)}">${chapterTitle(r.book, r.ch)}</a></li>`).join('')}</ul>
     ${left.length ? `<div class="pair"><a class="btn primary" href="${readHref(left[0].id, left[0].ch, day)}">Читать</a>
       <button class="btn primary" data-act="listen" data-href="${readHref(left[0].id, left[0].ch, day)}">${I.play}Слушать</button></div>
-      <p class="note center">Весь день вслух занимает около ${P.minutes(day, state.settings.rate)} мин</p>`
+      <p class="note center">Весь день вслух занимает около ${P.minutes(day, state.settings.rate, state.settings.source === 'audio' ? 9.5 : 14)} мин</p>`
     : `<p class="lead center">День прочитан</p>`}
     <div class="progress"><div class="bar"><i style="width:${total / 1189 * 100}%"></i></div>
       <p>Прочитано ${total} из 1189 глав (${Math.floor(total / 1189 * 100)}%)</p></div>`;
@@ -171,13 +172,15 @@ function settingsScreen() {
       <p class="sample">В начале сотворил Бог небо и землю.</p>
       <h3>Тема</h3>${seg('theme', [['auto', 'Системная'], ['light', 'Светлая'], ['dark', 'Тёмная']])}</section>
     <section><h2>Озвучка</h2>
+      ${sourceButtons('Бондаренко')}
+      <p class="note">Александр Бондаренко читает с сайта <a href="${ONLINE_PAGE}">predanie.ru</a>: нужен интернет, примерно 1 МБ за минуту. Без сети читает голос iPhone. Если загрузить свои записи, интернет не понадобится.</p>
       ${!supported ? '<p class="note">Этот браузер не поддерживает озвучку.</p>' : `
       <label class="row">Скорость <select id="rate">${RATES.map(r => `<option value="${r}"${r === s.rate ? ' selected' : ''}>${rateText(r)}</option>`).join('')}</select></label>
       ${voices.length ? `<label class="row">Голос <select id="voice"><option value="">Автоматически</option>${voices.map(() => '<option></option>').join('')}</select></label>` : '<p class="note">Русский голос не найден.</p>'}
       <button class="btn" data-act="testVoice">${I.play}Проверить голос</button>
       <p class="note">Голоса загружаются в iPhone: Настройки → Универсальный доступ → Устный контент → Голоса → Русский. Если звука нет, проверьте громкость и беззвучный режим. При блокировке экрана iPhone может остановить чтение.</p>`}</section>
     <section><h2>Свои записи</h2><p>${audioStats().count ? `${P.plural(audioStats().count, 'глава', 'главы', 'глав')}, ${mb(audioStats().bytes)}.` : 'Пока нет.'}</p>
-      <p class="note">Запись включается вместо голоса iPhone.</p>
+      <p class="note">Их можно слушать без интернета.</p>
       <a class="btn" href="#/import">Загрузить архив</a>
       ${audioStats().count ? '<button class="btn danger" data-act="delAudio">Удалить все записи</button>' : ''}</section>
     <section><h2>План</h2>
@@ -191,6 +194,8 @@ function settingsScreen() {
   if (sel) voices.forEach((v, i) => { const o = sel.options[i + 1]; o.value = v.voiceURI; o.textContent = v.name; o.selected = v.voiceURI === s.voice; });
   showOffline();
 }
+
+const sourceButtons = name => `<div class="seg" role="group" aria-label="Кто читает">${[['audio', name], ['tts', 'Голос iPhone']].map(([v, t]) => `<button data-act="source" data-v="${v}" aria-pressed="${state.settings.source === v}">${t}</button>`).join('')}</div>`;
 
 function showOffline() {
   const el = $('#offline'); if (!el) return;
@@ -287,10 +292,15 @@ async function readScreen(book, ch, day) {
       <p class="lead">Эта книга ещё не сохранена, а сети нет. Подключитесь к интернету и попробуйте снова.</p><button class="btn" data-act="retry">Повторить</button>`;
     return;
   }
-  const blob = hasAudio(book.id, ch) && state.settings.source === 'audio' ? await getAudio(book.id, ch).catch(() => null) : null;
+  // Своя запись → запись с сайта → голос телефона
+  let record = null;
+  if (state.settings.source === 'audio') {
+    if (hasAudio(book.id, ch)) record = await getAudio(book.id, ch).catch(() => null);
+    if (!record && navigator.onLine) record = onlineUrl(book.id, ch);
+  }
   if (seq !== loadSeq) return;
   const verses = text[ch - 1];
-  player = blob ? rec : tts;
+  player = record ? rec : tts;
   reader = { book, ch, day };
   const l = state.last;
   const at = l && l.id === book.id && l.ch === ch ? l.i : 0;
@@ -298,16 +308,16 @@ async function readScreen(book, ch, day) {
   view.innerHTML = `<header class="readtop"><button class="icon" data-act="back" aria-label="Назад">${I.back}</button>
       <h1>${chapterTitle(book, ch)}</h1><button class="icon aa" data-act="aa" aria-label="Размер шрифта" aria-expanded="false">Аа</button></header>
     <div id="aa" hidden><span class="stepper"><button data-act="font" data-d="-1" aria-label="Меньше">А−</button><output>${state.settings.font}</output><button data-act="font" data-d="1" aria-label="Больше">А+</button></span>
-      ${hasAudio(book.id, ch) ? `<div class="seg" role="group" aria-label="Озвучка">${[['audio', 'Запись'], ['tts', 'Голос iPhone']].map(([v, t]) => `<button data-act="source" data-v="${v}" aria-pressed="${state.settings.source === v}">${t}</button>`).join('')}</div>` : ''}</div>
+      ${sourceButtons(hasAudio(book.id, ch) ? 'Моя запись' : 'Бондаренко')}</div>
     <article id="text">${verses.map((t, i) => `<p data-i="${i}"><sup>${i + 1}</sup>${t}</p>`).join('')}</article>
     <footer class="readend" id="readend"></footer>`;
-  renderReadEnd();
   playerBar.hidden = false;
   document.body.classList.add('reading');
-  if (blob) {
-    rec.load(verses, blob, at, at || l?.id === book.id && l.ch === ch ? l.t ?? 0 : 0);
+  if (record) {
+    rec.load(verses, record, at, at || l?.id === book.id && l.ch === ch ? l.t ?? 0 : 0);
     if ('mediaSession' in navigator && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: chapterTitle(book, ch), artist: 'Библия', artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] });
   } else tts.load(verses, chapterSpoken(book, ch), at);
+  renderReadEnd();
   if (at > 0) view.querySelector(`[data-i="${at}"]`)?.scrollIntoView({ block: 'center' }); else scrollTo(0, 0);
   if (playAfterLoad) { playAfterLoad = false; player.play(); }
 }
@@ -328,7 +338,8 @@ function renderReadEnd() {
   const { book, ch } = reader, done = isDone(book.id, ch), prev = neighbour(-1), next = neighbour(1);
   $('#readend').innerHTML = `<button class="btn ${done ? '' : 'primary'} wide" data-act="readDone">${done ? `${I.check}Прочитано. Снять отметку` : 'Отметить прочитанным'}</button>
     <div class="pair">${prev ? `<button class="btn" data-act="go" data-step="-1">${I.back}${prev.book.short} ${prev.ch}</button>` : ''}
-    ${next ? `<button class="btn" data-act="go" data-step="1">${next.book.short} ${next.ch}${I.next}</button>` : reader.day != null ? '<a class="btn" href="#/today">К плану</a>' : ''}</div>`;
+    ${next ? `<button class="btn" data-act="go" data-step="1">${next.book.short} ${next.ch}${I.next}</button>` : reader.day != null ? '<a class="btn" href="#/today">К плану</a>' : ''}</div>
+    ${player === rec && !hasAudio(book.id, ch) ? `<p class="note center">Читает Александр Бондаренко, запись: <a href="${ONLINE_PAGE}">predanie.ru</a></p>` : ''}`;
 }
 
 function go(step) {
@@ -355,7 +366,7 @@ function renderPlayer() {
 }
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function renderPos() {
-  playerBar.querySelector('.pos').textContent = player === rec ? `−${clock(Math.max(0, rec.duration - rec.time))}` : `${player.index + 1} / ${player.verses.length}`;
+  playerBar.querySelector('.pos').textContent = player === rec ? rec.duration ? `−${clock(Math.max(0, rec.duration - rec.time))}` : rec.playing ? '…' : '' : `${player.index + 1} / ${player.verses.length}`;
 }
 
 let shown = null;
@@ -387,6 +398,16 @@ tts.onfinish = rec.onfinish = () => {
   if (!go(1)) { renderReadEnd(); toast(reader.day != null ? 'Чтение на этот день закончено' : 'Конец Библии'); }
 };
 tts.onerror = rec.onerror = m => toast(m);
+// Запись не открылась (нет сети, файл повреждён) — продолжаем с того же стиха голосом телефона
+rec.onfail = wasPlaying => {
+  if (!reader || player !== rec) return;
+  const { book, ch } = reader;
+  player = tts;
+  tts.load(rec.verses, chapterSpoken(book, ch), rec.index);
+  renderReadEnd();
+  toast(hasAudio(book.id, ch) ? 'Запись не открылась, читает голос iPhone' : 'Запись с сайта недоступна, читает голос iPhone');
+  if (wasPlaying) tts.play();
+};
 
 // ---------- Действия ----------
 const actions = {
@@ -412,7 +433,7 @@ const actions = {
     setDone(book.id, ch, !was); renderReadEnd();
     if (!was && day != null && P.dayDone(day, isDone)) toast('Чтение на этот день закончено');
   },
-  source: el => { if (state.settings.source === el.dataset.v) return; state.settings.source = el.dataset.v; save(); route(); },
+  source: el => { if (state.settings.source === el.dataset.v) return; state.settings.source = el.dataset.v; save(); if (reader) route(); else el.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); },
   delBook: async el => { if (!confirm('Удалить записи этой книги с устройства?')) return; await deleteAudio(el.dataset.id).catch(() => toast('Не удалось удалить')); bookScreen(byId[el.dataset.id]); },
   delAudio: async () => { if (!confirm('Удалить все записи с устройства?')) return; await deleteAudio().catch(() => toast('Не удалось удалить')); settingsScreen(); },
   go: el => { playAfterLoad = player.playing; go(+el.dataset.step); },
@@ -426,7 +447,7 @@ const actions = {
 };
 function setRate(r) { state.settings.rate = r; save(); tts.setRate(r); rec.setRate(r); renderPlayer(); }
 /** Разрешение на звук iPhone даёт только внутри касания, поэтому получаем его для обоих плееров сразу */
-function unlock() { if (audioStats().count) rec.unlock(); if (player !== tts || !reader) tts.unlock(); }
+function unlock() { rec.unlock(); if (player !== tts || !reader) tts.unlock(); }
 if ('mediaSession' in navigator) for (const [k, f] of Object.entries({ play: () => rec.play(), pause: () => rec.pause(), seekbackward: () => rec.seek(-10), seekforward: () => rec.seek(10) })) { try { navigator.mediaSession.setActionHandler(k, () => { if (reader && player === rec) f(); }); } catch { /* не поддерживается */ } }
 
 document.addEventListener('click', e => {

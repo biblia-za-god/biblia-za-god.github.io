@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { BOOKS, PLAN } from '../site/data/index.js';
 import { guessChapters, verseStarts } from '../site/js/audio.js';
 import { guessBook, guessBookOf } from '../site/js/archive.js';
+import { onlineUrl } from '../site/data/online.js';
 import * as P from '../site/js/plan.js';
 
 const site = new URL('../site/', import.meta.url);
@@ -62,7 +63,7 @@ test('даты: високосный год, перевод часов, проп
 
 test('sw.js перечисляет все файлы оболочки', () => {
   const shell = [...readFileSync(new URL('sw.js', site), 'utf8').match(/SHELL = \[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
-  const files = ['css', 'js', 'icons'].flatMap(d => readdirSync(new URL(d, site)).map(f => `${d}/${f}`)).concat('index.html', 'manifest.webmanifest', 'data/index.js', './');
+  const files = ['css', 'js', 'icons'].flatMap(d => readdirSync(new URL(d, site)).map(f => `${d}/${f}`)).concat('index.html', 'manifest.webmanifest', 'data/index.js', 'data/online.js', './');
   assert.deepEqual(shell.sort(), files.sort());
 });
 
@@ -106,4 +107,18 @@ test('книга по названию', () => {
   for (const [name, id] of Object.entries(cases)) assert.equal(guessBook(name), id, name);
   assert.equal(guessBookOf('Бытие/01.mp3', 'archive'), 'gen');
   assert.equal(guessBookOf('01.mp3', 'Книга Исход'), 'exo');
+});
+
+test('онлайн-записи: адрес у каждой главы, без повторов; папки и имена архива узнаются', () => {
+  const urls = BOOKS.flatMap(b => Array.from({ length: b.chapters }, (_, i) => [b.id, i + 1, onlineUrl(b.id, i + 1)]));
+  assert.deepEqual(urls.filter(u => !u[2]).map(u => u.slice(0, 2)), [['2ch', 1], ['2ch', 24], ['2ch', 32]]);
+  const ok = urls.filter(u => u[2]);
+  assert.equal(new Set(ok.map(u => u[2])).size, 1186);
+  for (const [id, , url] of ok) {
+    assert.match(url, /^https:\/\/predanie\.ru\/uploads\/[\w./-]+\.mp3$/);
+    assert.equal(guessBook(url.split('/').at(-2).replace(/-\d+$/, '')), id, url);
+  }
+  assert.match(onlineUrl('rut', 3), /kniga-ruf-2\/03-ruf\.mp3$/);
+  assert.match(onlineUrl('num', 15), /glava-15\.mp3$/);
+  assert.equal(guessBook('Книга пророка Исайи'), 'isa');
 });
