@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Библия за год</title>
+<meta name="description" content="Синодальный перевод: чтение, прослушивание и план на год. Работает офлайн.">
+<meta name="theme-color" content="#eee6dc">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Библия">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+<script>
+  // До первой отрисовки, чтобы тёмная тема не мигала белым
+  try { var t = JSON.parse(localStorage.getItem('bible.v1')).settings.theme; if (t && t !== 'auto') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
+<body>
+<main id="view" tabindex="-1"></main>
+<div id="player" hidden></div>
+<nav id="tabs" aria-label="Разделы">
+  <a href="#/today" data-tab="today"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>Сегодня</a>
+  <a href="#/plan" data-tab="plan"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>План</a>
+  <a href="#/books" data-tab="books"><svg viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14"/></svg>Библия</a>
+  <a href="#/settings" data-tab="settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>Настройки</a>
+</nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>Для работы приложения нужен JavaScript.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
