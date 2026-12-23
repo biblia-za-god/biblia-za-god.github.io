@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const shots = process.argv[2];
 const site = new URL('../site/', import.meta.url);
-const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', webmanifest: 'application/manifest+json' };
+const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', woff2: 'font/woff2', txt: 'text/plain', webmanifest: 'application/manifest+json' };
 // Как на GitHub Pages: приложение лежит в подпапке
 const server = createServer(async (q, r) => {
   const path = new URL(q.url, 'http://x').pathname.replace('/bibel-app/', '') || 'index.html';

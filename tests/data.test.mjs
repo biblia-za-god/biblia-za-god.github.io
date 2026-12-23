@@ -63,7 +63,7 @@ test('даты: високосный год, перевод часов, проп
 
 test('sw.js перечисляет все файлы оболочки', () => {
   const shell = [...readFileSync(new URL('sw.js', site), 'utf8').match(/SHELL = \[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
-  const files = ['css', 'js', 'icons'].flatMap(d => readdirSync(new URL(d, site)).map(f => `${d}/${f}`)).concat('index.html', 'manifest.webmanifest', 'data/index.js', 'data/online.js', './');
+  const files = ['css', 'js', 'icons', 'fonts'].flatMap(d => readdirSync(new URL(d, site)).map(f => `${d}/${f}`)).concat('index.html', 'manifest.webmanifest', 'data/index.js', 'data/online.js', './');
   assert.deepEqual(shell.sort(), files.sort());
 });
 
