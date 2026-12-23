@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const shots = process.argv[2];
 const site = new URL('../site/', import.meta.url);
-const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', webmanifest: 'application/manifest+json' };
+const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', webmanifest: 'application/manifest+json' };
 // Как на GitHub Pages: приложение лежит в подпапке
 const server = createServer(async (q, r) => {
   const path = new URL(q.url, 'http://x').pathname.replace('/bibel-app/', '') || 'index.html';
@@ -191,7 +191,7 @@ await page.click('[data-tab=today]'); await page.waitForSelector('text=Из пр
 await page.click('[data-act=shift]'); await page.waitForSelector('text=День 1 из 365');
 
 // Офлайн: перезапуск с выключенным сервером, книга, которую не открывали
-await page.evaluate(() => navigator.serviceWorker.ready);
+assert.ok(await page.evaluate(() => Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise(r => setTimeout(r, 8000, false))])), 'офлайн-режим не установился: проверьте список SHELL');
 server.closeAllConnections(); server.close(); await ctx.setOffline(true);
 await page.goto(url); await h1('Сегодня');
 await page.goto(url + '#/read/rev/22'); await h1('Откровение 22');

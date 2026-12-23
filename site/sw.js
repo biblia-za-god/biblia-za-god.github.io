@@ -4,7 +4,7 @@ const CACHE = 'shell-__VERSION__';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/archive.js', 'js/audio.js', 'js/offline.js', 'js/plan.js', 'js/speech.js', 'js/store.js', 'data/index.js', 'data/online.js',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/parchment.jpg',
 ];
 
 self.addEventListener('install', e => {

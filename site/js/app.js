@@ -170,7 +170,7 @@ function settingsScreen() {
     <section><h2>Текст</h2>
       <div class="row"><span>Размер шрифта</span><span class="stepper"><button data-act="font" data-d="-1" aria-label="Меньше">А−</button><output>${s.font}</output><button data-act="font" data-d="1" aria-label="Больше">А+</button></span></div>
       <p class="sample">В начале сотворил Бог небо и землю.</p>
-      <h3>Тема</h3>${seg('theme', [['auto', 'Системная'], ['light', 'Светлая'], ['dark', 'Тёмная']])}</section>
+      <h3>Тема</h3>${seg('theme', [['auto', 'Системная'], ['light', 'Пергамент'], ['dark', 'Тёмная']])}</section>
     <section><h2>Озвучка</h2>
       ${sourceButtons('Чтец')}
       <p class="note">Библию читают Александр Бондаренко и И. Прудовский, запись с сайта <a href="${ONLINE_PAGE}">predanie.ru</a>: нужен интернет, примерно 1 МБ за минуту. Без сети читает голос iPhone. Если загрузить свои записи, интернет не понадобится.</p>
