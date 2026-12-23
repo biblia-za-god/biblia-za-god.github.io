@@ -3,7 +3,7 @@
 PWA для чтения и прослушивания Библии (Синодальный перевод), в первую очередь для iPhone.
 
 - План на 365 дней, экран «Сегодня», отметки, догон и сдвиг плана
-- Озвучка: Александр Бондаренко с сайта [predanie.ru](https://predanie.ru/bez-avtora/bibliya-sinodalnyy-perevod-chitaet-aleksandr-bondarenko/) (по адресам из их «Кода для встраивания»), без сети — голос телефона через Web Speech API
+- Озвучка: А. Бондаренко и И. Прудовский с сайта [predanie.ru](https://predanie.ru/bez-avtora/bibliya-sinodalnyy-perevod-chitaet-aleksandr-bondarenko/) (по адресам из их «Кода для встраивания»), без сети — голос телефона через Web Speech API
 - Свои записи (ZIP или MP3 по главам) вместо голоса iPhone: хранятся только на устройстве
 - Работа без интернета, крупный шрифт, тёмная тема
 

@@ -1,4 +1,4 @@
-// Ссылки на главы в исполнении А. Бондаренко (адреса из «Кода для встраивания» на predanie.ru).
+// Ссылки на главы в исполнении А. Бондаренко и И. Прудовского (адреса из «Кода для встраивания» на predanie.ru).
 // Запуск: node tools/build-online.mjs сохранённая-страница.html
 import { readFileSync, writeFileSync } from 'node:fs';
 import { BOOKS } from './books.mjs';

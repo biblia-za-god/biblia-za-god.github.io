@@ -126,7 +126,7 @@ await page.goto(url + '#/book/rut'); await page.click('[data-act=delBook]'); awa
 
 // Онлайн: звук с сайта загружается только после ▶, следующая глава включается сама
 site3 = wav(20); asked.length = 0;
-await page.goto(url + '#/read/rut/3'); await h1('Руфь 3'); await page.waitForSelector('text=Читает Александр Бондаренко');
+await page.goto(url + '#/read/rut/3'); await h1('Руфь 3'); await page.waitForSelector('text=Читают А. Бондаренко и И. Прудовский');
 await page.waitForTimeout(200); assert.equal(asked.length, 0, 'без нажатия трафика нет');
 await page.click('[data-act=play]'); await page.waitForFunction(() => /^−0:1\d/.test(document.querySelector('.pos').textContent));
 assert.match(asked[0], /kniga-ruf-2\/03-ruf\.mp3$/); await shot('14-online');

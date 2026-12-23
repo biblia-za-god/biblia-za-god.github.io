@@ -172,8 +172,8 @@ function settingsScreen() {
       <p class="sample">В начале сотворил Бог небо и землю.</p>
       <h3>Тема</h3>${seg('theme', [['auto', 'Системная'], ['light', 'Светлая'], ['dark', 'Тёмная']])}</section>
     <section><h2>Озвучка</h2>
-      ${sourceButtons('Бондаренко')}
-      <p class="note">Александр Бондаренко читает с сайта <a href="${ONLINE_PAGE}">predanie.ru</a>: нужен интернет, примерно 1 МБ за минуту. Без сети читает голос iPhone. Если загрузить свои записи, интернет не понадобится.</p>
+      ${sourceButtons('Чтец')}
+      <p class="note">Библию читают Александр Бондаренко и И. Прудовский, запись с сайта <a href="${ONLINE_PAGE}">predanie.ru</a>: нужен интернет, примерно 1 МБ за минуту. Без сети читает голос iPhone. Если загрузить свои записи, интернет не понадобится.</p>
       ${!supported ? '<p class="note">Этот браузер не поддерживает озвучку.</p>' : `
       <label class="row">Скорость <select id="rate">${RATES.map(r => `<option value="${r}"${r === s.rate ? ' selected' : ''}>${rateText(r)}</option>`).join('')}</select></label>
       ${voices.length ? `<label class="row">Голос <select id="voice"><option value="">Автоматически</option>${voices.map(() => '<option></option>').join('')}</select></label>` : '<p class="note">Русский голос не найден.</p>'}
@@ -308,7 +308,7 @@ async function readScreen(book, ch, day) {
   view.innerHTML = `<header class="readtop"><button class="icon" data-act="back" aria-label="Назад">${I.back}</button>
       <h1>${chapterTitle(book, ch)}</h1><button class="icon aa" data-act="aa" aria-label="Размер шрифта" aria-expanded="false">Аа</button></header>
     <div id="aa" hidden><span class="stepper"><button data-act="font" data-d="-1" aria-label="Меньше">А−</button><output>${state.settings.font}</output><button data-act="font" data-d="1" aria-label="Больше">А+</button></span>
-      ${sourceButtons(hasAudio(book.id, ch) ? 'Моя запись' : 'Бондаренко')}</div>
+      ${sourceButtons(hasAudio(book.id, ch) ? 'Моя запись' : 'Чтец')}</div>
     <article id="text">${verses.map((t, i) => `<p data-i="${i}"><sup>${i + 1}</sup>${t}</p>`).join('')}</article>
     <footer class="readend" id="readend"></footer>`;
   playerBar.hidden = false;
@@ -339,7 +339,7 @@ function renderReadEnd() {
   $('#readend').innerHTML = `<button class="btn ${done ? '' : 'primary'} wide" data-act="readDone">${done ? `${I.check}Прочитано. Снять отметку` : 'Отметить прочитанным'}</button>
     <div class="pair">${prev ? `<button class="btn" data-act="go" data-step="-1">${I.back}${prev.book.short} ${prev.ch}</button>` : ''}
     ${next ? `<button class="btn" data-act="go" data-step="1">${next.book.short} ${next.ch}${I.next}</button>` : reader.day != null ? '<a class="btn" href="#/today">К плану</a>' : ''}</div>
-    ${player === rec && !hasAudio(book.id, ch) ? `<p class="note center">Читает Александр Бондаренко, запись: <a href="${ONLINE_PAGE}">predanie.ru</a></p>` : ''}`;
+    ${player === rec && !hasAudio(book.id, ch) ? `<p class="note center">Читают А. Бондаренко и И. Прудовский, запись: <a href="${ONLINE_PAGE}">predanie.ru</a></p>` : ''}`;
 }
 
 function go(step) {
