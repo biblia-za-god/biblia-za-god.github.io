@@ -6,13 +6,18 @@ export const sortNames = files => [...files].sort((a, b) => natural.compare(a.na
 
 /** Имена (уже по порядку) → номера глав; 0 — определить не удалось */
 export function guessChapters(names, total) {
+  // Неканонические добавки (Даниил 13–14, псалом 151) допустимы: такие файлы пропускаем
+  const ok = col => col.every(c => c >= 1 && (c <= total || c <= col.length && c <= total + 2)) && new Set(col).size === col.length;
+  const fit = col => col.map(c => c <= total ? c : 0);
+  const named = names.map(n => +(/(?:глава|псалом|(?:^|[^а-яё])гл\.?)[\s_№-]*(\d+)/i.exec(n.normalize('NFC'))?.[1] ?? 0));
+  if (ok(named)) return fit(named);
   if (names.length === total) return names.map((_, i) => i + 1);
   const nums = names.map(n => (n.replace(/\.[a-z0-9]+$/i, '').match(/\d+/g) || []).map(Number));
   const width = Math.max(0, ...nums.map(n => n.length));
   // Номер главы — та позиция числа в имени, где значения не повторяются и не выходят за пределы книги
   for (const from of ['end', 'start']) for (let k = 0; k < width; k++) {
     const col = nums.map(n => from === 'end' ? n[n.length - 1 - k] : n[k]);
-    if (col.every(c => c >= 1 && c <= total) && new Set(col).size === col.length) return col;
+    if (ok(col)) return fit(col);
   }
   return names.map(() => 0);
 }

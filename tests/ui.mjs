@@ -118,6 +118,35 @@ await page.click('[data-act=aa]'); await page.click('text=Голос iPhone'); a
 await page.click('[data-act=aa]'); await page.click('text=Запись'); await page.waitForFunction(() => document.querySelector('.pos').textContent.startsWith('−'));
 await page.goto(url + '#/book/rut'); await page.click('[data-act=delBook]'); await page.waitForSelector('text=Добавьте MP3 этой книги');
 
+// Архивы: два ZIP сразу (один сжатый), неканоническая книга, битый файл
+const { execFileSync } = await import('node:child_process');
+const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+const dir = mkdtempSync((await import('node:os')).tmpdir() + '/zip-');
+execFileSync('python3', ['-c', `
+import zipfile, sys
+w = sys.stdin.buffer.read()
+with zipfile.ZipFile('rut.zip', 'w') as z:
+    for i in range(1, 5): z.writestr(f'Руфь/{492+i} Ветхий Завет, Книга Руфь, Глава {i}.wav', w)
+    z.writestr('__MACOSX/Руфь/._x.wav', 'x'); z.writestr('Руфь/cover.jpg', 'x')
+with zipfile.ZipFile('Книга пророка Ионы.zip', 'w', zipfile.ZIP_DEFLATED) as z:
+    for i in range(1, 5): z.writestr(f'0{i}.wav', w)
+    z.writestr('Книга Товита/01.wav', w)
+with zipfile.ZipFile('music.zip', 'w') as z: z.writestr('track 1.wav', w)
+open('bad.zip', 'w').write('не архив')`], { cwd: dir, input: wav(5) });
+await page.click('text=Загрузить архив'); await h1('Загрузить записи');
+await page.setInputFiles('#zips', ['rut.zip', 'Книга пророка Ионы.zip', 'music.zip', 'bad.zip'].map(name => ({ name, mimeType: 'application/zip', buffer: readFileSync(`${dir}/${name}`) })));
+await page.waitForSelector('#saveZip');
+assert.deepEqual(await page.locator('.map select').evaluateAll(s => s.map(x => x.value)), ['rut', 'jon', '']);
+assert.deepEqual((await page.locator('.map span').allTextContents()).slice(0, 2), ['Глав: 4 из 4', 'Глав: 4 из 4']);
+const msgs = await page.textContent('.msgs'); assert.match(msgs, /bad\.zip: не удалось/); assert.match(msgs, /Пропущено файлов: 1/);
+await wide(); await shot('12-import');
+await page.click('#saveZip'); await page.waitForSelector('text=Сохранено 8 из 8 глав'); await shot('13-imported');
+await page.click('.books >> text=Иона'); await page.waitForSelector('text=Записано глав: 4 из 4');
+await page.click('.grid a >> nth=2'); await h1('Иона 3');
+await page.waitForFunction(() => document.querySelector('.pos').textContent === '−0:05'); // распакован без потерь
+await page.goto(url + '#/settings'); await page.click('[data-act=delAudio]'); await page.waitForSelector('text=Пока нет.');
+rmSync(dir, { recursive: true });
+
 // План, книги, настройки
 await page.click('[data-tab=plan]'); await h1('План'); assert.equal(await page.locator('.days li').count(), 365); await wide(); await shot('4-plan');
 await page.click('[data-tab=books]'); await h1('Библия'); await wide(); await shot('5-books');

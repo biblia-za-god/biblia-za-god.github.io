@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { BOOKS, PLAN } from '../site/data/index.js';
 import { guessChapters, verseStarts } from '../site/js/audio.js';
+import { guessBook, guessBookOf } from '../site/js/archive.js';
 import * as P from '../site/js/plan.js';
 
 const site = new URL('../site/', import.meta.url);
@@ -77,4 +78,32 @@ test('примерное время стихов растёт и не выход
   const s = verseStarts(['а'.repeat(50), 'б'.repeat(100), 'в'], 60);
   assert.equal(s[0], 0);
   assert.ok(s[1] < s[2] && s[2] < 60);
+});
+
+test('глава по слову «Глава»', () => {
+  assert.deepEqual(guessChapters(['494 Ветхий Завет, Книга Руфь, Глава 2.mp3', '495 Ветхий Завет, Книга Руфь, Глава 3.mp3'], 4), [2, 3]);
+});
+
+test('лишние неканонические главы пропускаются', () => {
+  const names = f => Array.from({ length: 14 }, (_, i) => f(i + 1));
+  const want = names(i => i <= 12 ? i : 0);
+  assert.deepEqual(guessChapters(names(i => `Книга пророка Даниила, Глава ${i}.mp3`), 12), want);
+  assert.deepEqual(guessChapters(names(i => `${String(i).padStart(2, '0')}.mp3`), 12), want);
+});
+
+test('книга по названию', () => {
+  for (const b of BOOKS) assert.equal(guessBook(b.name), b.id, b.name);
+  for (const b of BOOKS) assert.equal(guessBook(`Ветхий Завет, ${b.name}, Глава 1`), b.id, b.name);
+  const cases = {
+    'Ветхий Завет, Книга Руфь, Глава 3': 'rut', 'Первая книга Царств': '1sa', 'Четвертая книга Царств': '2ki', 'Ветхий Завет, Вторая книга Царств, Глава 1': '2sa',
+    'Вторая книга Паралипоменон': '2ch', 'Книга Иисуса Навина': 'jos', 'Книга Судей Израилевых': 'jdg', 'Книга пророка Исаии': 'isa', 'Книга пророка Иеремии': 'jer', 'Плач Иеремии': 'lam',
+    'Книга пророка Ионы': 'jon', 'Книга пророка Осии': 'hos', 'Книга пророка Иоиля': 'jol', 'Книга Иова': 'job', 'Книга Числа': 'num', 'Книга Чисел': 'num', 'Книга Екклесиаста': 'ecc', 'Екклезиаст': 'ecc',
+    'Евангелие от Иоанна': 'jhn', '2 Евангелие от Иоанна, Глава 2': 'jhn', 'Первое послание Иоанна': '1jn', 'Второе соборное послание апостола Иоанна Богослова': '2jn', '3 Иоанна': '3jn', 'Откровение Иоанна Богослова': 'rev',
+    'Послание Иакова': 'jas', 'Послание Иуды': 'jud', 'Второе послание к Коринфянам': '2co', '1-е послание к Фессалоникийцам': '1th', 'Послание к Титу': 'tit', 'Послание к Филиппийцам': 'php', 'Послание к Филимону': 'phm',
+    'Второе послание Петра': '2pe', 'Псалом 22': 'psa', 'Деяния святых апостолов': 'act', 'Евангелие от Луки': 'luk',
+    'Вторая книга Ездры': 'none', 'Первая книга Маккавейская': 'none', 'Послание Иеремии': 'none', 'Книга Иудифь': 'none', 'track 01': null, 'Книга Царств': null,
+  };
+  for (const [name, id] of Object.entries(cases)) assert.equal(guessBook(name), id, name);
+  assert.equal(guessBookOf('Бытие/01.mp3', 'archive'), 'gen');
+  assert.equal(guessBookOf('01.mp3', 'Книга Исход'), 'exo');
 });

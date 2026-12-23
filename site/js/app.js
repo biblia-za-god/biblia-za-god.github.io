@@ -3,6 +3,7 @@ import { state, save, isDone, setDone, onSaveError } from './store.js';
 import * as P from './plan.js';
 import { loadBook, downloadAll, offlineCount } from './offline.js';
 import { sortNames, guessChapters, initAudio, hasAudio, bookAudio, audioStats, getAudio, saveAudio, deleteAudio, Recording } from './audio.js';
+import { openZip, guessBookOf } from './archive.js';
 import { Player, supported, russianVoices, onVoices } from './speech.js';
 
 const $ = s => document.querySelector(s);
@@ -114,6 +115,7 @@ function booksScreen() {
   }).join('')}</ul>`;
   view.innerHTML = `<header class="top"><h1>Библия</h1></header>
     ${l && byId[l.id] ? `<a class="btn primary wide" href="${readHref(l.id, l.ch, l.day)}">Продолжить: ${byId[l.id].short} ${l.ch}:${l.i + 1}</a>` : ''}
+    <a class="link" href="#/import">Загрузить свои записи</a>
     ${group('ВЗ')}${group('НЗ')}`;
 }
 
@@ -131,6 +133,7 @@ function uploadIdle(b) {
   const n = bookAudio(b.id);
   $('#upload').innerHTML = `<p>${n ? `Записано глав: ${n} из ${b.chapters}. Они отмечены точкой.` : 'Добавьте MP3 этой книги, по одному файлу на главу. Файлы останутся только на этом устройстве.'}</p>
     <div class="pair"><label class="btn">${n ? 'Добавить ещё' : 'Выбрать файлы'}<input type="file" id="files" class="sr" multiple accept="audio/*,.mp3,.m4a,.aac,.wav" data-id="${b.id}"></label>
+    <a class="btn" href="#/import">Загрузить архив</a>
     ${n ? `<button class="btn danger" data-act="delBook" data-id="${b.id}">Удалить записи книги</button>` : ''}</div>`;
 }
 function uploadReview(b, picked) {
@@ -174,7 +177,8 @@ function settingsScreen() {
       <button class="btn" data-act="testVoice">${I.play}Проверить голос</button>
       <p class="note">Голоса загружаются в iPhone: Настройки → Универсальный доступ → Устный контент → Голоса → Русский. Если звука нет, проверьте громкость и беззвучный режим. При блокировке экрана iPhone может остановить чтение.</p>`}</section>
     <section><h2>Свои записи</h2><p>${audioStats().count ? `${P.plural(audioStats().count, 'глава', 'главы', 'глав')}, ${mb(audioStats().bytes)}.` : 'Пока нет.'}</p>
-      <p class="note">Чтобы добавить: Библия → нужная книга → «Своя запись». Запись включается вместо голоса iPhone.</p>
+      <p class="note">Запись включается вместо голоса iPhone.</p>
+      <a class="btn" href="#/import">Загрузить архив</a>
       ${audioStats().count ? '<button class="btn danger" data-act="delAudio">Удалить все записи</button>' : ''}</section>
     <section><h2>План</h2>
       <label class="row">Первый день <input type="date" id="startDate" value="${state.start ?? ''}"></label>
@@ -193,6 +197,78 @@ function showOffline() {
   const full = offline.have >= offline.total;
   el.textContent = full ? 'Все книги сохранены, интернет не нужен.' : `Сохранено книг: ${offline.have} из ${offline.total}.${offline.failed ? ' Загрузка прервалась.' : ''}`;
   $('#dl').hidden = full || !offline.failed;
+}
+
+// ---------- Загрузка архивом ----------
+function importScreen() {
+  view.innerHTML = `<header class="top"><a class="link" href="#/books">${I.back}Все книги</a><h1>Загрузить записи</h1></header><div id="import"></div>`;
+  importIdle();
+}
+function importIdle() {
+  $('#import').innerHTML = `<p>Выберите один или несколько архивов ZIP с главами. Распаковывать их не нужно: книгу и главы приложение определит само.</p>
+    <label class="btn primary wide">Выбрать архивы<input type="file" id="zips" class="sr" multiple accept=".zip,application/zip,application/x-zip-compressed,audio/*,.mp3,.m4a"></label>
+    <p class="note">Записи хранятся только на этом устройстве. После загрузки архив можно удалить из «Файлов».</p>`;
+}
+async function importPicked(picked) {
+  const box = $('#import'), groups = new Map(), failed = [];
+  box.innerHTML = '<p role="status">Читаю файлы…</p>';
+  const add = (id, label, f) => { const k = id ?? '?' + label; if (!groups.has(k)) groups.set(k, { id, label, files: [] }); groups.get(k).files.push(f); };
+  for (const f of picked) {
+    if (!/\.zip$/i.test(f.name)) { add(guessBookOf(f.name), 'Отдельные файлы', f); continue; }
+    try {
+      const inside = await openZip(f);
+      if (!inside.length) failed.push(`${f.name}: внутри нет аудиофайлов`);
+      for (const x of inside) add(guessBookOf(x.path, f.name.replace(/\.zip$/i, '')), f.name, x);
+    } catch (e) { failed.push(`${f.name}: ${e.message === 'encrypted' ? 'архив защищён паролем' : 'не удалось прочитать архив'}`); }
+  }
+  if (!box.isConnected) return;
+  const list = [...groups.values()];
+  const foreign = list.filter(g => g.id === 'none').reduce((n, g) => n + g.files.length, 0);
+  importReview(box, list.filter(g => g.id !== 'none').map(g => ({ ...g, id: g.id ?? '' })), failed, foreign);
+}
+function importReview(box, groups, failed, foreign) {
+  box.innerHTML = `<ul class="map"></ul><div class="msgs"></div><div class="pair">${groups.length ? '<button class="btn primary" id="saveZip">Сохранить</button>' : ''}<button class="btn" id="cancelZip">${groups.length ? 'Отмена' : 'Выбрать другие файлы'}</button></div>`;
+  for (const m of [...failed, ...(foreign ? [`Пропущено файлов: ${foreign}. Это неканонические книги, их нет в приложении.`] : [])]) { const p = document.createElement('p'); p.textContent = m; box.querySelector('.msgs').append(p); }
+  for (const g of groups) {
+    const li = document.createElement('li'), info = document.createElement('span'), sel = document.createElement('select');
+    sel.setAttribute('aria-label', 'Книга');
+    sel.innerHTML = `<option value="">пропустить</option>${BOOKS.map(b => `<option value="${b.id}">${b.name}</option>`).join('')}`;
+    sel.value = g.id;
+    const update = () => {
+      g.id = sel.value; g.jobs = [];
+      const b = byId[g.id];
+      if (!b) { info.textContent = `${g.label}: ${P.plural(g.files.length, 'файл', 'файла', 'файлов')}. Выберите книгу`; return; }
+      const files = sortNames(g.files), ch = guessChapters(files.map(f => f.name), b.chapters);
+      g.jobs = files.map((f, i) => [ch[i], f]).filter(j => j[0]);
+      info.textContent = g.jobs.length ? `Глав: ${g.jobs.length} из ${b.chapters}${bookAudio(b.id) ? '. Прежние записи этих глав заменятся' : ''}` : `${P.plural(files.length, 'файл', 'файла', 'файлов')}, но номера глав не понятны. Распакуйте архив и добавьте файлы на странице книги`;
+    };
+    sel.onchange = update; update();
+    li.append(info, sel); box.querySelector('ul').append(li);
+  }
+  $('#cancelZip').onclick = importIdle;
+  if (!groups.length) return;
+  $('#saveZip').onclick = async () => {
+    const jobs = groups.flatMap(g => g.jobs.map(([ch, f]) => [g.id, ch, f]));
+    if (!jobs.length) return toast('Выберите книгу хотя бы для одного архива');
+    if (new Set(jobs.map(j => j[0] + '.' + j[1])).size < jobs.length) return toast('Одна и та же книга выбрана дважды');
+    box.innerHTML = '<p role="status"></p><div class="bar"><i></i></div>';
+    busy = true;
+    let n = 0, error = '';
+    try {
+      for (const [id, ch, f] of jobs) {
+        box.firstChild.textContent = `${chapterTitle(byId[id], ch)}: сохраняю ${n + 1} из ${jobs.length}. Не закрывайте приложение.`;
+        await saveAudio(id, ch, f); n++;
+        box.querySelector('i').style.width = `${n / jobs.length * 100}%`;
+      }
+    } catch (e) { error = e?.name === 'QuotaExceededError' ? 'На устройстве не хватает места.' : 'Не удалось прочитать или записать файл.'; }
+    busy = false;
+    if (!box.isConnected) return toast(error || 'Записи сохранены');
+    const ids = [...new Set(jobs.slice(0, n).map(j => j[0]))];
+    box.innerHTML = `<p class="lead">Сохранено ${n} из ${P.plural(jobs.length, 'главы', 'глав', 'глав')}. ${error}</p>
+      <ul class="books">${ids.map(id => `<li><a href="#/book/${id}"><span>${byId[id].name}</span><small>${bookAudio(id)} из ${byId[id].chapters}</small></a></li>`).join('')}</ul>
+      <div class="pair"><button class="btn" id="moreZip">Загрузить ещё</button></div>`;
+    $('#moreZip').onclick = importIdle;
+  };
 }
 
 // ---------- Чтение ----------
@@ -364,6 +440,7 @@ document.addEventListener('change', e => {
   const { id, value } = e.target;
   if (id === 'rate') setRate(+value);
   if (id === 'voice') { state.settings.voice = value; save(); tts.setVoice(value); }
+  if (id === 'zips' && e.target.files.length) importPicked([...e.target.files]);
   if (id === 'files' && e.target.files.length) uploadReview(byId[e.target.dataset.id], e.target.files);
   if (id === 'startDate' && value) { state.start = value; save(); if (!location.hash.startsWith('#/settings')) route(); else toast('Дата начала изменена'); }
 });
@@ -390,6 +467,7 @@ function route() {
   if (name === 'plan') { setTab('plan'); planScreen(); }
   else if (name === 'books') { setTab('books'); booksScreen(); }
   else if (name === 'book' && book) { setTab('books'); bookScreen(book); }
+  else if (name === 'import') { setTab('books'); importScreen(); }
   else if (name === 'settings') { setTab('settings'); settingsScreen(); }
   else { setTab('today'); dayScreen(name === 'day' ? int(a, P.DAYS - 1) ?? undefined : undefined); }
 }
