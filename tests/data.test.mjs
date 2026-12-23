@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { BOOKS, PLAN } from '../site/data/index.js';
 import { guessChapters, verseStarts } from '../site/js/audio.js';
 import { guessBook, guessBookOf } from '../site/js/archive.js';
-import { onlineUrl } from '../site/data/online.js';
+import { onlineUrl, onlineEnd } from '../site/data/online.js';
 import * as P from '../site/js/plan.js';
 
 const site = new URL('../site/', import.meta.url);
@@ -111,10 +111,9 @@ test('книга по названию', () => {
 
 test('онлайн-записи: адрес у каждой главы, без повторов; папки и имена архива узнаются', () => {
   const urls = BOOKS.flatMap(b => Array.from({ length: b.chapters }, (_, i) => [b.id, i + 1, onlineUrl(b.id, i + 1)]));
-  assert.deepEqual(urls.filter(u => !u[2]).map(u => u.slice(0, 2)), [['2ch', 1], ['2ch', 24], ['2ch', 32]]);
-  const ok = urls.filter(u => u[2]);
-  assert.equal(new Set(ok.map(u => u[2])).size, 1186);
-  for (const [id, , url] of ok) {
+  assert.deepEqual(urls.filter(u => onlineEnd(u[0], u[1]) < Infinity).map(u => u.slice(0, 2)), [['2ch', 1], ['2ch', 24], ['2ch', 32]]);
+  assert.equal(new Set(urls.map(u => u[2])).size, 1189);
+  for (const [id, , url] of urls) {
     assert.match(url, /^https:\/\/predanie\.ru\/uploads\/[\w./-]+\.mp3$/);
     assert.equal(guessBook(url.split('/').at(-2).replace(/-\d+$/, '')), id, url);
   }

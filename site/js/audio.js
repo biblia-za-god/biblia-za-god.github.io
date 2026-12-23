@@ -79,39 +79,41 @@ export class Recording {
   isRecording = true;
   verses = []; index = 0; playing = false; rate = 1;
   onchange = () => {}; ontime = () => {}; onfinish = () => {}; onerror = () => {}; onfail = () => {};
-  #el = new Audio(); #url = null; #starts = []; #from = 0; #unlocked = false;
+  #el = new Audio(); #url = null; #starts = []; #from = 0; #end = Infinity; #unlocked = false;
 
   constructor() {
     const el = this.#el;
     el.preload = 'auto';
     el.onloadedmetadata = () => {
       if (!this.#url) return;
-      this.#starts = verseStarts(this.verses, el.duration);
+      this.#starts = verseStarts(this.verses, this.duration);
       el.playbackRate = this.rate;
-      if (this.#from > 0 && this.#from < el.duration - 1) el.currentTime = this.#from;
+      if (this.#from > 0 && this.#from < this.duration - 1) el.currentTime = this.#from;
       else if (this.index) el.currentTime = this.#starts[this.index];
       this.ontime();
     };
     // Состояние берём у самого плеера: паузу могут нажать с экрана блокировки или прервать звонком
     el.onplay = el.onpause = () => { if (this.#url && this.playing !== !el.paused) { this.playing = !el.paused; this.onchange(); } };
+    const finish = () => { this.playing = false; this.index = 0; el.pause(); el.currentTime = 0; this.onchange(); this.onfinish(); };
     el.ontimeupdate = () => {
       if (!this.#url || !this.#starts.length) return;
+      if (this.playing && el.currentTime >= this.#end) return finish();
       const i = Math.max(0, this.#starts.findLastIndex(s => s <= el.currentTime + 0.05));
       if (i !== this.index) { this.index = i; this.onchange(); }
       this.ontime();
     };
-    el.onended = () => { if (!this.#url) return; this.playing = false; this.index = 0; el.currentTime = 0; this.onchange(); this.onfinish(); };
+    el.onended = () => { if (this.#url) finish(); };
     el.onerror = () => { if (this.#url) { const was = this.playing; this.playing = false; this.onfail(was); } };
   }
 
   get time() { return this.#url ? this.#el.currentTime || this.#from : 0; }
-  get duration() { return this.#url && isFinite(this.#el.duration) ? this.#el.duration : 0; }
+  get duration() { return this.#url && isFinite(this.#el.duration) ? Math.min(this.#el.duration, this.#end) : 0; }
 
   /** source — сохранённый файл (Blob) или адрес в интернете; из сети звук загружается только после ▶ */
-  load(verses, source, index = 0, time = 0) {
+  load(verses, source, index = 0, time = 0, end = Infinity) {
     if (this.#url?.startsWith('blob:')) URL.revokeObjectURL(this.#url);
     this.verses = verses; this.index = Math.min(Math.max(index, 0), verses.length - 1);
-    this.#from = time; this.#starts = []; this.#unlocked = true;
+    this.#from = time; this.#end = end; this.#starts = []; this.#unlocked = true;
     const online = typeof source === 'string';
     this.#url = online ? source : URL.createObjectURL(source);
     this.#el.preload = online ? 'none' : 'auto';

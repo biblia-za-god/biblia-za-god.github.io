@@ -18,7 +18,11 @@ const { defaultBrowserType, ...iphone } = devices['iPhone 13'];
 const ctx = await browser.newContext({ ...iphone, locale: 'ru-RU', timezoneId: 'Europe/Berlin' });
 // predanie.ru в тестах не трогаем: сначала «недоступен», потом отдаёт тестовый звук
 let site3 = null; const asked = [];
-await ctx.route('https://predanie.ru/**', r => { asked.push(r.request().url()); return site3 ? r.fulfill({ contentType: 'audio/wav', body: site3 }) : r.abort(); });
+await ctx.route('https://predanie.ru/**', r => { asked.push(r.request().url()); if (!site3) return r.abort();
+  const m = /bytes=(\d+)-(\d*)/.exec(r.request().headers().range ?? '');
+  if (!m) return r.fulfill({ contentType: 'audio/wav', body: site3 });
+  const from = +m[1], to = m[2] ? +m[2] : site3.length - 1;
+  return r.fulfill({ status: 206, contentType: 'audio/wav', headers: { 'accept-ranges': 'bytes', 'content-range': `bytes ${from}-${to}/${site3.length}` }, body: site3.subarray(from, to + 1) }); });
 const setSource = v => page.evaluate(x => { const s = JSON.parse(localStorage['bible.v1']); s.settings.source = x; localStorage['bible.v1'] = JSON.stringify(s); }, v);
 const page = await ctx.newPage();
 const errors = [];
@@ -132,6 +136,12 @@ await page.click('[data-act=play]'); await page.waitForFunction(() => /^−0:1\d
 assert.match(asked[0], /kniga-ruf-2\/03-ruf\.mp3$/); await shot('14-online');
 await page.click('#text p >> nth=16'); await page.click('[data-act=next]'); await h1('Руфь 4');
 await page.waitForSelector('.main[aria-label=Пауза]'); assert.match(asked.at(-1), /04-ruf\.mp3$/);
+// Тишина в конце файла не проигрывается
+site3 = wav(400);
+await page.goto(url + '#/read/2ch/1'); await h1('2-я Паралипоменон 1'); await page.click('[data-act=play]');
+await page.waitForFunction(() => /^−[1-4]:/.test(document.querySelector('.pos').textContent));
+await page.click('#text p >> nth=-1'); for (let i = 0; i < 3; i++) await page.click('[data-act=next]').catch(() => {});
+await h1('2-я Паралипоменон 2');
 await page.goto(url + '#/book/rut');
 
 // Архивы: два ZIP сразу (один сжатый), неканоническая книга, битый файл

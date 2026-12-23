@@ -1,5 +1,5 @@
 import { BOOKS, PLAN } from '../data/index.js';
-import { onlineUrl, ONLINE_PAGE } from '../data/online.js';
+import { onlineUrl, onlineEnd, ONLINE_PAGE } from '../data/online.js';
 import { state, save, isDone, setDone, onSaveError } from './store.js';
 import * as P from './plan.js';
 import { loadBook, downloadAll, offlineCount } from './offline.js';
@@ -314,7 +314,7 @@ async function readScreen(book, ch, day) {
   playerBar.hidden = false;
   document.body.classList.add('reading');
   if (record) {
-    rec.load(verses, record, at, at || l?.id === book.id && l.ch === ch ? l.t ?? 0 : 0);
+    rec.load(verses, record, at, at || l?.id === book.id && l.ch === ch ? l.t ?? 0 : 0, typeof record === 'string' ? onlineEnd(book.id, ch) : Infinity);
     if ('mediaSession' in navigator && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: chapterTitle(book, ch), artist: 'Библия', artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] });
   } else tts.load(verses, chapterSpoken(book, ch), at);
   renderReadEnd();
