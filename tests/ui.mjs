@@ -64,6 +64,15 @@ assert.equal((await said()).rate, 1.1);
 await page.click('#text p >> nth=6'); await page.waitForTimeout(600);
 assert.equal(await page.textContent('.pos'), '7 / 25');
 await shot('3-reader'); await wide();
+// Предложение на несколько стихов — одна фраза, подсветка идёт за голосом
+await page.click('#text p >> nth=3'); await page.waitForTimeout(150);
+const v = async i => (await page.textContent(`#text p >> nth=${i}`)).replace(/^\d+/, '').replace(/[\[\]«»]/g, '');
+const phrase = (await said()).text, v4 = await v(3);
+assert.ok(phrase.startsWith(`${v4} ${await v(4)}`), 'предложение не разорвано');
+await page.evaluate(n => speechSynthesis.cur.onboundary({ charIndex: n }), v4.length + 1 + 5);
+assert.equal(await page.textContent('.pos'), '5 / 25');
+await page.click('[data-act=play]'); await page.waitForTimeout(50); await page.click('[data-act=play]');
+assert.ok((await said()).text.startsWith((await v(4)).slice(5)), 'продолжение внутри предложения');
 // Дочитать главу → отметка и переход к следующей
 await page.click('#text p >> nth=24'); await page.waitForTimeout(150);
 await page.evaluate(() => speechSynthesis.end());

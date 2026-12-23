@@ -1,4 +1,5 @@
-// Озвучка через Web Speech API, один стих — одна фраза.
+// Озвучка через Web Speech API. Одна фраза — законченное предложение, даже если оно
+// занимает несколько стихов: иначе голос роняет интонацию в конце каждого стиха.
 // speechSynthesis.pause()/resume() на iPhone ненадёжны, поэтому пауза = остановка
 // с запоминанием места, а продолжение = чтение с последнего слова.
 const synth = window.speechSynthesis;
@@ -9,11 +10,16 @@ export const onVoices = cb => synth?.addEventListener?.('voiceschanged', cb);
 
 export const spoken = t => t.replace(/[\[\]«»]/g, '');
 
+const sentenceEnd = t => /[.!?][»)\]]*$/.test(t);
+const MAX_PHRASE = 600; // слишком длинные фразы синтезатор может оборвать
+const better = v => /premium|enhanced|премиум|улучш/i.test(`${v.name} ${v.voiceURI}`);
+
 export class Player {
   verses = []; intro = ''; index = 0; offset = 0; playing = false;
   rate = 1; voice = '';
   onchange = () => {}; onfinish = () => {}; onerror = () => {};
   #token = 0; #utterance = null; #lock = null; #unlocked = false;
+  #group = true; // выключается, если голос не сообщает место в тексте: тогда читаем по стиху
 
   constructor() {
     document.addEventListener('visibilitychange', () => {
@@ -70,22 +76,37 @@ export class Player {
 
   #speak() {
     const token = ++this.#token;
-    const text = spoken(this.verses[this.index]);
     const intro = this.index === 0 && this.offset === 0 ? this.intro : '';
-    const base = this.offset;
-    const u = this.#utterance = new SpeechSynthesisUtterance(intro + text.slice(base)); // ссылка не даёт сборщику мусора съесть onend
+    let last = this.index;
+    let text = intro + spoken(this.verses[last]).slice(this.offset);
+    // Где в общей фразе начинается каждый стих
+    const parts = [{ index: last, at: intro.length, base: this.offset }];
+    while (this.#group && last + 1 < this.verses.length && !sentenceEnd(this.verses[last])) {
+      const more = spoken(this.verses[last + 1]);
+      if (text.length + more.length > MAX_PHRASE) break;
+      parts.push({ index: ++last, at: text.length + 1, base: 0 });
+      text += ' ' + more;
+    }
+    const u = this.#utterance = new SpeechSynthesisUtterance(text); // ссылка не даёт сборщику мусора съесть onend
     u.lang = 'ru-RU'; u.rate = this.rate;
     const voices = russianVoices();
-    const v = voices.find(x => x.voiceURI === this.voice) || voices.find(x => x.localService) || voices[0];
+    const v = voices.find(x => x.voiceURI === this.voice) || voices.find(better) || voices.find(x => x.localService) || voices[0];
     if (v) u.voice = v;
 
-    let started = false;
+    let started = false, tracked = false;
     const live = () => token === this.#token;
     u.onstart = () => { started = true; };
-    u.onboundary = e => { if (live()) this.offset = base + Math.max(0, e.charIndex - intro.length); };
+    u.onboundary = e => {
+      if (!live()) return;
+      tracked = true;
+      const part = parts.findLast(p => p.at <= e.charIndex) || parts[0];
+      this.offset = part.base + Math.max(0, e.charIndex - part.at);
+      if (part.index !== this.index) { this.index = part.index; this.onchange(); }
+    };
     u.onend = () => {
       if (!live()) return;
-      this.offset = 0;
+      if (!tracked && last > parts[0].index) this.#group = false;
+      this.offset = 0; this.index = last;
       if (this.index + 1 < this.verses.length) { this.index++; this.#speak(); this.onchange(); }
       else { this.index = 0; this.pause(); this.onfinish(); }
     };
