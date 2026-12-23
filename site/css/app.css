@@ -1,5 +1,5 @@
 :root {
-  --bg: #eee6dc; --surface: #f5f0e8; --text: #33271f; --muted: #665748; --line: #d9cdbf;
+  --bg: #eee6dc; --surface: #f5f0e8; --weight: 500; --text: #000; --muted: #55473a; --line: #d9cdbf;
   --accent: #7c5146; --on-accent: #fbf2de; --mark: #e2d3c3; --danger: #96261b;
   --paper: url(../icons/parchment.jpg) 50% 0 / 1024px; --edge: rgb(120 90 70 / .06); --bar: #f5f0e8;
   --read: 22px; --tabs: 58px;
@@ -7,10 +7,10 @@
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) {
   --bg: #101413; --surface: #1a201e; --text: #e4e9e5; --muted: #9caaa4; --line: #2d3633;
-  --accent: #84cbbd; --on-accent: #0d211d; --mark: #21403a; --danger: #f0948c; --paper: #101413; --edge: transparent; --bar: #101413; color-scheme: dark; } }
+  --accent: #84cbbd; --on-accent: #0d211d; --mark: #21403a; --danger: #f0948c; --weight: 400; --paper: #101413; --edge: transparent; --bar: #101413; color-scheme: dark; } }
 :root[data-theme=dark] {
   --bg: #101413; --surface: #1a201e; --text: #e4e9e5; --muted: #9caaa4; --line: #2d3633;
-  --accent: #84cbbd; --on-accent: #0d211d; --mark: #21403a; --danger: #f0948c; --paper: #101413; --edge: transparent; --bar: #101413; color-scheme: dark; }
+  --accent: #84cbbd; --on-accent: #0d211d; --mark: #21403a; --danger: #f0948c; --weight: 400; --paper: #101413; --edge: transparent; --bar: #101413; color-scheme: dark; }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -94,7 +94,7 @@ select, input[type=date] { min-height: 44px; max-width: 100%; padding: .3rem .7r
 .stepper { display: inline-flex; align-items: center; gap: .3rem; }
 .stepper button { min-width: 56px; min-height: 46px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-weight: 600; }
 .stepper output { min-width: 2.4rem; text-align: center; font-variant-numeric: tabular-nums; }
-.sample { font: var(--read)/1.5 ui-serif, "New York", Georgia, serif; margin: .5rem 0; }
+.sample { font: var(--weight) var(--read)/1.5 ui-serif, "New York", Georgia, serif; margin: .5rem 0; }
 .seg { display: flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }
 .seg button { flex: 1; min-height: 48px; padding: .3rem; border: 0; background: none; }
 .seg button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
@@ -105,7 +105,7 @@ select, input[type=date] { min-height: 44px; max-width: 100%; padding: .3rem .7r
 .aa { font-size: 1.15rem; font-weight: 600; }
 #aa .seg { width: 100%; }
 #aa { margin-top: -.5rem; flex-wrap: wrap; gap: .7rem; position: sticky; top: calc(env(safe-area-inset-top) + 54px); z-index: 2; display: flex; justify-content: center; padding: .4rem 0 .8rem; background: var(--bar); box-shadow: 0 0 0 100vmax var(--bar); clip-path: inset(0 -100vmax); }
-#text { font: var(--read)/1.6 ui-serif, "New York", Georgia, serif; overflow-wrap: break-word; }
+#text { font: var(--weight) var(--read)/1.6 ui-serif, "New York", Georgia, serif; overflow-wrap: break-word; }
 #text p { margin: 0 -.5rem; padding: .22em .5rem; border-radius: 8px; cursor: pointer; }
 #text sup { font: 600 .58em/1 system-ui, sans-serif; color: var(--accent); margin-right: .45em; vertical-align: .55em; }
 #text .on { background: var(--mark); }
