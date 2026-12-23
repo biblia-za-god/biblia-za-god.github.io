@@ -41,7 +41,7 @@ svg .fill { fill: currentColor; stroke-width: 1; }
 .icon { width: 44px; height: 44px; display: inline-grid; place-items: center; border: 0; background: none; color: var(--accent); padding: 0; flex: none; }
 .daynav { display: flex; align-items: center; justify-content: space-between; margin: .5rem -.6rem 0; color: var(--muted); }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 50px; padding: .5rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-weight: 600; text-decoration: none; text-align: center; }
+.btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 50px; padding: .5rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-weight: 600; text-decoration: none; text-align: center; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.danger { color: var(--danger); margin-top: .8rem; }
 .btn.wide { width: 100%; }
@@ -78,6 +78,13 @@ svg .fill { fill: currentColor; stroke-width: 1; }
 .grid a { min-height: 52px; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; text-decoration: none; }
 .grid .done { background: var(--mark); border-color: transparent; }
 
+.grid a { position: relative; }
+.grid .rec::after { content: ''; position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.btn:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.map li { display: flex; align-items: center; justify-content: space-between; gap: .8rem; min-height: 56px; border-bottom: 1px solid var(--line); }
+.map span { min-width: 0; overflow-wrap: anywhere; font-size: .9rem; }
+.map select { flex: none; max-width: 9rem; }
+
 section { border-bottom: 1px solid var(--line); padding-bottom: 1.3rem; }
 .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; min-height: 56px; }
 select, input[type=date] { min-height: 44px; max-width: 100%; padding: .3rem .7rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
@@ -93,7 +100,8 @@ select, input[type=date] { min-height: 44px; max-width: 100%; padding: .3rem .7r
 .readtop { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: .3rem; margin: 0 -.7rem .5rem; padding-top: env(safe-area-inset-top); min-height: 54px; background: var(--bg); }
 .readtop h1 { flex: 1; font-size: 1.15rem; text-align: center; }
 .aa { font-size: 1.15rem; font-weight: 600; }
-#aa { position: sticky; top: calc(env(safe-area-inset-top) + 54px); z-index: 2; display: flex; justify-content: center; padding: .4rem 0 .8rem; background: var(--bg); }
+#aa .seg { width: 100%; }
+#aa { flex-wrap: wrap; gap: .7rem; position: sticky; top: calc(env(safe-area-inset-top) + 54px); z-index: 2; display: flex; justify-content: center; padding: .4rem 0 .8rem; background: var(--bg); }
 #text { font: var(--read)/1.6 ui-serif, "New York", Georgia, serif; overflow-wrap: break-word; }
 #text p { margin: 0 -.5rem; padding: .22em .5rem; border-radius: 8px; cursor: pointer; }
 #text sup { font: 600 .58em/1 system-ui, sans-serif; color: var(--accent); margin-right: .45em; vertical-align: .55em; }
@@ -113,6 +121,8 @@ select, input[type=date] { min-height: 44px; max-width: 100%; padding: .3rem .7r
 #player .rate, #player .pos { width: 68px; text-align: center; font-size: 16px; font-variant-numeric: tabular-nums; }
 #player .rate { color: var(--accent); font-weight: 600; }
 #player .pos { color: var(--muted); }
+
+#player .sec { font-weight: 600; }
 
 #toast { position: fixed; left: 1rem; right: 1rem; bottom: calc(env(safe-area-inset-bottom) + 6rem); z-index: 5; max-width: 26rem; margin: auto; padding: .8rem 1rem; border-radius: 12px; background: var(--text); color: var(--bg); display: flex; align-items: center; justify-content: space-between; gap: 1rem; opacity: 0; visibility: hidden; transition: opacity .2s; }
 #toast.show { opacity: 1; visibility: visible; }

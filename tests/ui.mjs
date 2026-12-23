@@ -82,6 +82,42 @@ await page.click('[data-act=back]'); await h1('Сегодня');
 assert.equal(await page.evaluate(() => speechSynthesis.speaking), false, 'уход с экрана останавливает речь');
 assert.equal(await page.locator('.readings .done').count(), 2);
 
+// Своя запись: загрузка, проигрывание, продолжение с места, удаление
+const wav = sec => { const n = 8000 * sec, b = Buffer.alloc(44 + n, 128); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); return b; };
+await page.click('[data-tab=books]'); await page.click('.books >> text=Руфь');
+await page.setInputFiles('#files', [['Руфь 10.wav', 3], ['Руфь 1.wav', 60], ['Руфь 2.wav', 3]].map(([name, s]) => ({ name, mimeType: 'audio/wav', buffer: wav(s) })));
+assert.deepEqual(await page.locator('.map span').allTextContents(), ['Руфь 1.wav', 'Руфь 2.wav', 'Руфь 10.wav']);
+assert.deepEqual(await page.locator('.map select').evaluateAll(s => s.map(x => x.value)), ['0', '0', '0']);
+await page.locator('.map select').nth(0).selectOption('1'); await page.locator('.map select').nth(1).selectOption('2');
+await wide(); await shot('10-upload');
+await page.click('#saveFiles'); await page.waitForSelector('text=Записано глав: 2 из 4');
+await page.reload(); await page.waitForSelector('text=Записано глав: 2 из 4');
+assert.equal(await page.locator('.grid .rec').count(), 2);
+await page.click('.grid a >> nth=0'); await h1('Руфь 1');
+await page.waitForFunction(() => document.querySelector('.pos').textContent === '−1:00');
+await page.click('[data-act=play]'); await page.waitForSelector('.main[aria-label=Пауза]');
+await page.click('[data-act=next]'); await page.waitForTimeout(400);
+await page.click('#text p >> nth=10'); await page.waitForTimeout(400);
+assert.equal(await page.locator('#text .on').getAttribute('data-i'), '10');
+await shot('11-recording'); await wide();
+await page.click('[data-act=play]'); await page.waitForSelector('.main[aria-label=Слушать]');
+const left = await page.textContent('.pos');
+await page.reload(); await h1('Руфь 1');
+const sec = t => t.slice(1).split(':').reduce((a, b) => a * 60 + +b, 0);
+await page.waitForFunction(() => /\d:/.test(document.querySelector('.pos').textContent) && document.querySelector('.pos').textContent !== '−0:00');
+assert.ok(Math.abs(sec(await page.textContent('.pos')) - sec(left)) <= 2, 'продолжение с того же места');
+// Запись кончилась → следующая глава с записью → глава без записи голосом iPhone
+await page.click('[data-act=play]'); await page.click('#text p >> nth=21');
+for (let i = 0; i < 2; i++) await page.click('[data-act=next]');
+await h1('Руфь 2'); await page.waitForSelector('.main[aria-label=Пауза]');
+await h1('Руфь 3');
+await page.waitForFunction(() => speechSynthesis.said.at(-1).text.startsWith('Руфь. Глава 3. '));
+assert.equal(await page.evaluate(() => speechSynthesis.said.filter(x => x.text.trim()).length) - 1, 0, 'запись и голос не звучат вместе');
+await page.click('[data-act=go][data-step="-1"]'); await h1('Руфь 2');
+await page.click('[data-act=aa]'); await page.click('text=Голос iPhone'); await page.waitForFunction(() => document.querySelector('.pos').textContent.includes(' / '));
+await page.click('[data-act=aa]'); await page.click('text=Запись'); await page.waitForFunction(() => document.querySelector('.pos').textContent.startsWith('−'));
+await page.goto(url + '#/book/rut'); await page.click('[data-act=delBook]'); await page.waitForSelector('text=Добавьте MP3 этой книги');
+
 // План, книги, настройки
 await page.click('[data-tab=plan]'); await h1('План'); assert.equal(await page.locator('.days li').count(), 365); await wide(); await shot('4-plan');
 await page.click('[data-tab=books]'); await h1('Библия'); await wide(); await shot('5-books');

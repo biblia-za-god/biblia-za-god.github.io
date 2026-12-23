@@ -3,7 +3,7 @@
 const CACHE = 'shell-__VERSION__';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/offline.js', 'js/plan.js', 'js/speech.js', 'js/store.js', 'data/index.js',
+  'js/app.js', 'js/audio.js', 'js/offline.js', 'js/plan.js', 'js/speech.js', 'js/store.js', 'data/index.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
 ];
 

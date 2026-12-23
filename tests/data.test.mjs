@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { BOOKS, PLAN } from '../site/data/index.js';
+import { guessChapters, verseStarts } from '../site/js/audio.js';
 import * as P from '../site/js/plan.js';
 
 const site = new URL('../site/', import.meta.url);
@@ -62,4 +63,18 @@ test('sw.js перечисляет все файлы оболочки', () => {
   const shell = [...readFileSync(new URL('sw.js', site), 'utf8').match(/SHELL = \[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
   const files = ['css', 'js', 'icons'].flatMap(d => readdirSync(new URL(d, site)).map(f => `${d}/${f}`)).concat('index.html', 'manifest.webmanifest', 'data/index.js', './');
   assert.deepEqual(shell.sort(), files.sort());
+});
+
+test('файл → глава по имени', () => {
+  assert.deepEqual(guessChapters(['01.mp3', '02.mp3', '03.mp3', '04.mp3'], 4), [1, 2, 3, 4]);
+  assert.deepEqual(guessChapters(['08_Руфь_02.mp3', '08_Руфь_03.mp3'], 4), [2, 3]);
+  assert.deepEqual(guessChapters(['Глава 5 (64).mp3', 'Глава 7 (64).mp3'], 50), [5, 7]);
+  assert.deepEqual(guessChapters(['1 Царств 12.mp3'], 31), [12]);
+  assert.deepEqual(guessChapters(['а.mp3', 'б.mp3'], 4), [0, 0]);
+});
+
+test('примерное время стихов растёт и не выходит за запись', () => {
+  const s = verseStarts(['а'.repeat(50), 'б'.repeat(100), 'в'], 60);
+  assert.equal(s[0], 0);
+  assert.ok(s[1] < s[2] && s[2] < 60);
 });

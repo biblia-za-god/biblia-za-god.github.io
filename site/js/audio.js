@@ -1,0 +1,134 @@
+// Свои аудиозаписи: файлы выбирает пользователь, хранятся они только на устройстве (IndexedDB).
+
+// ---------- Какой файл к какой главе ----------
+const natural = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' });
+export const sortNames = files => [...files].sort((a, b) => natural.compare(a.name, b.name));
+
+/** Имена (уже по порядку) → номера глав; 0 — определить не удалось */
+export function guessChapters(names, total) {
+  if (names.length === total) return names.map((_, i) => i + 1);
+  const nums = names.map(n => (n.replace(/\.[a-z0-9]+$/i, '').match(/\d+/g) || []).map(Number));
+  const width = Math.max(0, ...nums.map(n => n.length));
+  // Номер главы — та позиция числа в имени, где значения не повторяются и не выходят за пределы книги
+  for (const from of ['end', 'start']) for (let k = 0; k < width; k++) {
+    const col = nums.map(n => from === 'end' ? n[n.length - 1 - k] : n[k]);
+    if (col.every(c => c >= 1 && c <= total) && new Set(col).size === col.length) return col;
+  }
+  return names.map(() => 0);
+}
+
+// ---------- Хранилище ----------
+const sizes = new Map(); // 'gen.1' → размер в байтах
+let dbPromise = null;
+const wrap = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+function db() {
+  return dbPromise ??= new Promise((ok, no) => {
+    const r = indexedDB.open('bible-audio', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('files'); r.result.createObjectStore('sizes'); };
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  }).catch(e => { dbPromise = null; throw e; });
+}
+async function write(fn) {
+  const tx = (await db()).transaction(['files', 'sizes'], 'readwrite');
+  const done = new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = tx.onabort = () => no(tx.error); });
+  fn(tx.objectStore('files'), tx.objectStore('sizes'));
+  await done;
+}
+
+export async function initAudio() {
+  const store = (await db()).transaction('sizes').objectStore('sizes');
+  const [keys, values] = await Promise.all([wrap(store.getAllKeys()), wrap(store.getAll())]);
+  keys.forEach((k, i) => sizes.set(k, values[i]));
+}
+export const hasAudio = (id, ch) => sizes.has(`${id}.${ch}`);
+export const bookAudio = id => [...sizes.keys()].filter(k => k.startsWith(id + '.')).length;
+export const audioStats = () => ({ count: sizes.size, bytes: [...sizes.values()].reduce((a, b) => a + b, 0) });
+export const getAudio = async (id, ch) => wrap((await db()).transaction('files').objectStore('files').get(`${id}.${ch}`));
+
+const TYPES = { mp3: 'audio/mpeg', m4a: 'audio/mp4', m4b: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav' };
+export async function saveAudio(id, ch, file) {
+  const type = TYPES[file.name.split('.').pop().toLowerCase()] || file.type || 'audio/mpeg';
+  const blob = new Blob([await file.arrayBuffer()], { type }); // копия: исходный файл можно удалить
+  await write((f, s) => { f.put(blob, `${id}.${ch}`); s.put(blob.size, `${id}.${ch}`); });
+  sizes.set(`${id}.${ch}`, blob.size);
+}
+/** Без id — удалить всё */
+export async function deleteAudio(id) {
+  const keys = [...sizes.keys()].filter(k => !id || k.startsWith(id + '.'));
+  await write((f, s) => { for (const k of keys) { f.delete(k); s.delete(k); } });
+  keys.forEach(k => sizes.delete(k));
+}
+
+// ---------- Плеер ----------
+/** Примерное начало каждого стиха: доля времени пропорциональна длине текста */
+export function verseStarts(verses, duration) {
+  const pause = 12, title = 35; // пауза между стихами и объявление главы, в знаках
+  let sum = title;
+  const at = verses.map((v, i) => { const s = i ? sum : 0; sum += v.length + pause; return s; });
+  return at.map(s => s / sum * duration);
+}
+
+const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
+
+export class Recording {
+  isRecording = true;
+  verses = []; index = 0; playing = false; rate = 1;
+  onchange = () => {}; ontime = () => {}; onfinish = () => {}; onerror = () => {};
+  #el = new Audio(); #url = null; #starts = []; #from = 0; #unlocked = false;
+
+  constructor() {
+    const el = this.#el;
+    el.preload = 'auto';
+    el.onloadedmetadata = () => {
+      if (!this.#url) return;
+      this.#starts = verseStarts(this.verses, el.duration);
+      el.playbackRate = this.rate;
+      if (this.#from > 0 && this.#from < el.duration - 1) el.currentTime = this.#from;
+      else if (this.index) el.currentTime = this.#starts[this.index];
+      this.ontime();
+    };
+    // Состояние берём у самого плеера: паузу могут нажать с экрана блокировки или прервать звонком
+    el.onplay = el.onpause = () => { if (this.#url && this.playing !== !el.paused) { this.playing = !el.paused; this.onchange(); } };
+    el.ontimeupdate = () => {
+      if (!this.#url || !this.#starts.length) return;
+      const i = Math.max(0, this.#starts.findLastIndex(s => s <= el.currentTime + 0.05));
+      if (i !== this.index) { this.index = i; this.onchange(); }
+      this.ontime();
+    };
+    el.onended = () => { if (!this.#url) return; this.playing = false; this.index = 0; el.currentTime = 0; this.onchange(); this.onfinish(); };
+    el.onerror = () => { if (this.#url) { this.playing = false; this.onchange(); this.onerror('Не удалось открыть запись. Возможно, файл повреждён'); } };
+  }
+
+  get time() { return this.#url ? this.#el.currentTime || this.#from : 0; }
+  get duration() { return this.#url && isFinite(this.#el.duration) ? this.#el.duration : 0; }
+
+  load(verses, blob, index = 0, time = 0) {
+    if (this.#url) URL.revokeObjectURL(this.#url);
+    this.verses = verses; this.index = Math.min(Math.max(index, 0), verses.length - 1);
+    this.#from = time; this.#starts = []; this.#unlocked = true;
+    this.#url = URL.createObjectURL(blob);
+    this.#el.src = this.#url;
+    this.#el.defaultPlaybackRate = this.rate;
+    this.onchange();
+  }
+
+  /** iPhone разрешает звук только после касания; «открыть» плеер прямо в обработчике нажатия */
+  unlock() {
+    if (this.#unlocked || this.#url) return;
+    this.#unlocked = true;
+    this.#el.src = SILENCE;
+    this.#el.play().catch(() => {});
+  }
+
+  play() {
+    this.#el.play().catch(e => { if (e.name === 'NotAllowedError') this.onerror('Нажмите ▶, чтобы продолжить'); });
+  }
+  pause() { this.#el.pause(); if (this.playing) { this.playing = false; this.onchange(); } }
+  toggle() { this.#el.paused ? this.play() : this.pause(); }
+  jump(i) {
+    if (i < 0 || i >= this.verses.length || !this.#starts.length) return;
+    this.#el.currentTime = this.#starts[i]; this.index = i; this.onchange(); this.ontime();
+  }
+  seek(delta) { this.#el.currentTime = Math.min(Math.max(0, this.#el.currentTime + delta), this.duration || 0); }
+  setRate(r) { this.rate = r; this.#el.defaultPlaybackRate = this.#el.playbackRate = r; }
+}

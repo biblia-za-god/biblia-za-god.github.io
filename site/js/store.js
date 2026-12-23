@@ -3,8 +3,8 @@ const KEY = 'bible.v1';
 const defaults = {
   start: null,            // дата первого дня плана, 'ГГГГ-ММ-ДД'
   done: {},               // { 'gen.1': 1, … }
-  last: null,             // { id, ch, i, day } — где остановились
-  settings: { font: 22, theme: 'auto', rate: 1, voice: '' },
+  last: null,             // { id, ch, i, day, t } — где остановились (t — секунда записи)
+  settings: { font: 22, theme: 'auto', rate: 1, voice: '', source: 'audio' },
 };
 
 function read() {
