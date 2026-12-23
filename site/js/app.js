@@ -309,7 +309,7 @@ async function readScreen(book, ch, day) {
       <h1>${chapterTitle(book, ch)}</h1><button class="icon aa" data-act="aa" aria-label="Размер шрифта" aria-expanded="false">Аа</button></header>
     <div id="aa" hidden><span class="stepper"><button data-act="font" data-d="-1" aria-label="Меньше">А−</button><output>${state.settings.font}</output><button data-act="font" data-d="1" aria-label="Больше">А+</button></span>
       ${sourceButtons(hasAudio(book.id, ch) ? 'Моя запись' : 'Чтец')}</div>
-    <article id="text">${verses.map((t, i) => `<p data-i="${i}"><sup${i ? '' : ' class="sr"'}>${i + 1}</sup>${i ? t : t.replace(/^([\[(«]*)([А-ЯЁа-яё])/, '$1<span class="cap">$2</span>')}</p>`).join('')}</article>
+    <article id="text">${verses.map((t, i) => `<p data-i="${i}"><sup>${i + 1}</sup>${t}</p>`).join('')}</article>
     <footer class="readend" id="readend"></footer>`;
   playerBar.hidden = false;
   document.body.classList.add('reading');

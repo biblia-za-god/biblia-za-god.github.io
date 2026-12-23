@@ -2,18 +2,18 @@
 @font-face { font-family: Ponomar; src: url(../fonts/ponomar-latin.woff2) format('woff2'); font-display: swap; unicode-range: U+0000-00FF, U+2013-2014; }
 
 :root {
-  --bg: #f1d9a8; --surface: #f9eac9; --text: #2e2012; --muted: #66502f; --line: #d2b478;
-  --accent: #7d2a1c; --on-accent: #fbf2de; --mark: #e3bf74; --danger: #96261b;
-  --paper: url(../icons/parchment.jpg) 50% 0 / 1024px; --edge: rgb(120 66 15 / .28); --bar: #f9eac9; --cap: #b01e14;
+  --bg: #f3d5b5; --surface: #fbe9d5; --text: #2e2012; --muted: #66502f; --line: #d9b28c;
+  --accent: #7d2a1c; --on-accent: #fbf2de; --mark: #e9bb8d; --danger: #96261b;
+  --paper: url(../icons/parchment.jpg) 50% 0 / 1024px; --edge: rgb(135 62 30 / .27); --bar: #fbe9d5;
   --read: 22px; --tabs: 58px;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) {
   --bg: #101413; --surface: #1a201e; --text: #e4e9e5; --muted: #9caaa4; --line: #2d3633;
-  --accent: #84cbbd; --on-accent: #0d211d; --mark: #21403a; --danger: #f0948c; --paper: #101413; --edge: transparent; --bar: #101413; --cap: #e8806c; color-scheme: dark; } }
+  --accent: #84cbbd; --on-accent: #0d211d; --mark: #21403a; --danger: #f0948c; --paper: #101413; --edge: transparent; --bar: #101413; color-scheme: dark; } }
 :root[data-theme=dark] {
   --bg: #101413; --surface: #1a201e; --text: #e4e9e5; --muted: #9caaa4; --line: #2d3633;
-  --accent: #84cbbd; --on-accent: #0d211d; --mark: #21403a; --danger: #f0948c; --paper: #101413; --edge: transparent; --bar: #101413; --cap: #e8806c; color-scheme: dark; }
+  --accent: #84cbbd; --on-accent: #0d211d; --mark: #21403a; --danger: #f0948c; --paper: #101413; --edge: transparent; --bar: #101413; color-scheme: dark; }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -25,7 +25,7 @@ html { background: var(--bg); }
 body { margin: 0; min-height: 100vh; min-height: 100dvh; background: linear-gradient(90deg, var(--edge), transparent 2.6rem, transparent calc(100% - 2.6rem), var(--edge)), var(--paper); color: var(--text); font-family: system-ui, -apple-system, sans-serif; line-height: 1.4; -webkit-tap-highlight-color: transparent; }
 main { max-width: 42rem; margin: 0 auto; outline: 0;
   padding: calc(env(safe-area-inset-top) + 1rem) max(1.1rem, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + var(--tabs) + 2rem) max(1.1rem, env(safe-area-inset-left)); }
-h1, h2, .readtop h1 { font-family: Ponomar, ui-serif, Georgia, serif; font-weight: 400; }
+h1, h2 { font-family: Ponomar, ui-serif, Georgia, serif; font-weight: 400; }
 h1 { font-size: 2.3rem; line-height: 1.15; margin: 0; }
 h2 { font-size: 1.5rem; line-height: 1.2; margin: 1.8rem 0 .6rem; }
 h3 { font-size: 1rem; font-weight: 500; margin: 1rem 0 .5rem; }
@@ -105,16 +105,13 @@ select, input[type=date] { min-height: 44px; max-width: 100%; padding: .3rem .7r
 
 .reading main { padding-top: 0; padding-bottom: calc(env(safe-area-inset-bottom) + 7rem); }
 .readtop { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: .3rem; margin: 0 -.7rem .5rem; padding-top: env(safe-area-inset-top); min-height: 54px; background: var(--bar); box-shadow: 0 0 0 100vmax var(--bar); clip-path: inset(0 -100vmax); }
-.readtop h1 { flex: 1; font-size: 1.55rem; text-align: center; }
+.readtop h1 { flex: 1; font: 700 1.15rem/1.2 system-ui, -apple-system, sans-serif; text-align: center; }
 .aa { font-size: 1.15rem; font-weight: 600; }
 #aa .seg { width: 100%; }
 #aa { margin-top: -.5rem; flex-wrap: wrap; gap: .7rem; position: sticky; top: calc(env(safe-area-inset-top) + 54px); z-index: 2; display: flex; justify-content: center; padding: .4rem 0 .8rem; background: var(--bar); box-shadow: 0 0 0 100vmax var(--bar); clip-path: inset(0 -100vmax); }
 #text { font: var(--read)/1.6 ui-serif, "New York", Georgia, serif; overflow-wrap: break-word; }
 #text p { margin: 0 -.5rem; padding: .22em .5rem; border-radius: 8px; cursor: pointer; }
 #text sup { font: 600 .58em/1 system-ui, sans-serif; color: var(--accent); margin-right: .45em; vertical-align: .55em; }
-/* Красная буквица вместо номера первого стиха */
-#text p:first-child { display: flow-root; }
-#text .cap { float: left; font: 3.7em/.8 Ponomar, ui-serif, Georgia, serif; color: var(--cap); margin: .06em .02em 0 -.03em; }
 #text .on { background: var(--mark); }
 .readend { margin-top: 2rem; }
 

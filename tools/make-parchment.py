@@ -17,5 +17,5 @@ mottle = noise(np.exp(-((r - 30 * k) / (22 * k)) ** 2))
 pores = noise(np.exp(-((r - 80 * k) / (40 * k)) ** 2))
 grain = noise(np.exp(-((r - 190 * k) / (60 * k)) ** 2))
 v = 5.0 * stains + 2.0 * mottle + 1.3 * pores + 1.1 * grain
-img = np.array([241, 217, 168])[None, None] + v[..., None] * np.array([0.8, 1.35, 2.2])
+img = np.array([244, 214, 182])[None, None] + v[..., None] * np.array([0.7, 1.4, 1.9])
 Image.fromarray(np.clip(img, 0, 255).astype('uint8')).save('site/icons/parchment.jpg', quality=72, optimize=True)
