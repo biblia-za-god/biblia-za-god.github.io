@@ -11,7 +11,7 @@ PWA для чтения и прослушивания Библии (Синода
 
 1. **Settings → Pages → Source:** выбрать **GitHub Actions**.
 2. Слить изменения в `main`: сайт публикуется сам (`.github/workflows/pages.yml`).
-3. Адрес: https://miyevtushok31-max.github.io/bibel-app/
+3. Адрес: https://biblia-za-god.github.io
 
 ## Структура
 
