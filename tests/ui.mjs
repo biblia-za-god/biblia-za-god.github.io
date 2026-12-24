@@ -139,6 +139,14 @@ await page.click('[data-act=play]'); await page.waitForFunction(() => /^−0:1\d
 assert.match(asked[0], /kniga-ruf-2\/03-ruf\.mp3$/); await shot('14-online');
 await page.click('#text p >> nth=16'); await page.click('[data-act=next]'); await h1('Руфь 4');
 await page.waitForSelector('.main[aria-label=Пауза]'); assert.match(asked.at(-1), /04-ruf\.mp3$/);
+// Подсветка идёт за голосом: в Мф 1 до второго стиха 22,7 с, а не доля от длины текста
+site3 = wav(254);
+await page.goto(url + '#/read/mat/1'); await h1('От Матфея 1'); await page.click('[data-act=play]');
+await page.waitForFunction(() => /^−4:/.test(document.querySelector('.pos').textContent)); // длина известна
+await page.click('[data-act=next]'); await page.waitForTimeout(400);
+assert.equal(await page.locator('#text .on').getAttribute('data-i'), '0', 'на 10-й секунде ещё первый стих');
+await page.click('#text p >> nth=1'); await page.waitForFunction(() => /^−3:5[01]/.test(document.querySelector('.pos').textContent));
+await page.click('[data-act=play]');
 // Тишина в конце файла не проигрывается
 site3 = wav(400);
 await page.goto(url + '#/read/2ch/1'); await h1('2-я Паралипоменон 1'); await page.click('[data-act=play]');

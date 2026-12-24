@@ -2,7 +2,7 @@ import { BOOKS, PLAN } from '../data/index.js';
 import { onlineUrl, onlineEnd, ONLINE_PAGE } from '../data/online.js';
 import { state, save, isDone, setDone, onSaveError } from './store.js';
 import * as P from './plan.js';
-import { loadBook, downloadAll, offlineCount } from './offline.js';
+import { loadBook, loadTimes, downloadAll, offlineCount } from './offline.js';
 import { sortNames, guessChapters, initAudio, hasAudio, bookAudio, audioStats, getAudio, saveAudio, deleteAudio, Recording } from './audio.js';
 import { openZip, guessBookOf } from './archive.js';
 import { Player, supported, russianVoices, onVoices } from './speech.js';
@@ -303,6 +303,7 @@ async function readScreen(book, ch, day) {
     if (hasAudio(book.id, ch)) record = await getAudio(book.id, ch).catch(() => null);
     if (!record && navigator.onLine) record = onlineUrl(book.id, ch);
   }
+  const marks = record ? await loadTimes(book.id, ch) : null;
   if (seq !== loadSeq) return;
   const verses = text[ch - 1];
   player = record ? rec : tts;
@@ -319,7 +320,7 @@ async function readScreen(book, ch, day) {
   playerBar.hidden = false;
   document.body.classList.add('reading');
   if (record) {
-    rec.load(verses, record, at, at || l?.id === book.id && l.ch === ch ? l.t ?? 0 : 0, typeof record === 'string' ? onlineEnd(book.id, ch) : Infinity);
+    rec.load(verses, record, { index: at, time: at || l?.id === book.id && l.ch === ch ? l.t ?? 0 : 0, end: typeof record === 'string' ? onlineEnd(book.id, ch) : Infinity, marks });
     if ('mediaSession' in navigator && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: chapterTitle(book, ch), artist: 'Библия', artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] });
   } else tts.load(verses, chapterSpoken(book, ch), at);
   renderReadEnd();

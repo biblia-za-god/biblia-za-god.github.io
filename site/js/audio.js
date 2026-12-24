@@ -73,20 +73,29 @@ export function verseStarts(verses, duration) {
   return at.map(s => s / sum * duration);
 }
 
+/** Точное начало стихов из data/times.json: [длина записи, начало 2-го стиха, шаг до 3-го, …] в десятых секунды.
+    Годится только для той же записи, поэтому сверяем длину. */
+export function markedStarts(marks, count, duration, tolerance) {
+  if (marks?.length !== count || Math.abs(marks[0] / 10 - duration) > tolerance) return null;
+  let t = 0;
+  return marks.map((d, i) => i ? (t += d) / 10 : 0);
+}
+
 const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
 
 export class Recording {
   isRecording = true;
   verses = []; index = 0; playing = false; rate = 1;
   onchange = () => {}; ontime = () => {}; onfinish = () => {}; onerror = () => {}; onfail = () => {};
-  #el = new Audio(); #url = null; #starts = []; #from = 0; #end = Infinity; #unlocked = false;
+  #el = new Audio(); #url = null; #starts = []; #marks = null; #from = 0; #end = Infinity; #unlocked = false;
 
   constructor() {
     const el = this.#el;
     el.preload = 'auto';
     el.onloadedmetadata = () => {
       if (!this.#url) return;
-      this.#starts = verseStarts(this.verses, this.duration);
+      const online = !this.#url.startsWith('blob:');
+      this.#starts = markedStarts(this.#marks, this.verses.length, el.duration, online ? el.duration * .1 : 2) ?? verseStarts(this.verses, this.duration);
       el.playbackRate = this.rate;
       if (this.#from > 0 && this.#from < this.duration - 1) el.currentTime = this.#from;
       else if (this.index) el.currentTime = this.#starts[this.index];
@@ -110,10 +119,10 @@ export class Recording {
   get duration() { return this.#url && isFinite(this.#el.duration) ? Math.min(this.#el.duration, this.#end) : 0; }
 
   /** source — сохранённый файл (Blob) или адрес в интернете; из сети звук загружается только после ▶ */
-  load(verses, source, index = 0, time = 0, end = Infinity) {
+  load(verses, source, { index = 0, time = 0, end = Infinity, marks = null } = {}) {
     if (this.#url?.startsWith('blob:')) URL.revokeObjectURL(this.#url);
     this.verses = verses; this.index = Math.min(Math.max(index, 0), verses.length - 1);
-    this.#from = time; this.#end = end; this.#starts = []; this.#unlocked = true;
+    this.#from = time; this.#end = end; this.#starts = []; this.#marks = marks; this.#unlocked = true;
     const online = typeof source === 'string';
     this.#url = online ? source : URL.createObjectURL(source);
     this.#el.preload = online ? 'none' : 'auto';

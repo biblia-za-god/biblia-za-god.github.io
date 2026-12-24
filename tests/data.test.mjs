@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { BOOKS, PLAN } from '../site/data/index.js';
-import { guessChapters, verseStarts } from '../site/js/audio.js';
+import { guessChapters, verseStarts, markedStarts } from '../site/js/audio.js';
 import { guessBook, guessBookOf } from '../site/js/archive.js';
 import { onlineUrl, onlineEnd } from '../site/data/online.js';
 import * as P from '../site/js/plan.js';
@@ -63,7 +63,7 @@ test('даты: високосный год, перевод часов, проп
 
 test('sw.js перечисляет все файлы оболочки', () => {
   const shell = [...readFileSync(new URL('sw.js', site), 'utf8').match(/SHELL = \[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
-  const files = ['css', 'js', 'icons'].flatMap(d => readdirSync(new URL(d, site)).map(f => `${d}/${f}`)).concat('index.html', 'manifest.webmanifest', 'data/index.js', 'data/online.js', './');
+  const files = ['css', 'js', 'icons'].flatMap(d => readdirSync(new URL(d, site)).map(f => `${d}/${f}`)).concat('index.html', 'manifest.webmanifest', 'data/index.js', 'data/online.js', 'data/times.json', './');
   assert.deepEqual(shell.sort(), files.sort());
 });
 
@@ -79,6 +79,19 @@ test('примерное время стихов растёт и не выход
   const s = verseStarts(['а'.repeat(50), 'б'.repeat(100), 'в'], 60);
   assert.equal(s[0], 0);
   assert.ok(s[1] < s[2] && s[2] < 60);
+});
+
+test('точное время стихов: по одному на стих, по порядку, внутри записи', () => {
+  const times = JSON.parse(readFileSync(new URL('data/times.json', site)));
+  const wrong = [];
+  for (const [key, marks] of Object.entries(times)) {
+    const [id, ch] = key.split('.'), verses = JSON.parse(readFileSync(new URL(`data/${id}.json`, site)))[ch - 1];
+    const s = markedStarts(marks, verses.length, marks[0] / 10, 0);
+    if (!s || s.some((t, i) => i && t <= s[i - 1]) || s.at(-1) >= marks[0] / 10) wrong.push(key);
+  }
+  assert.deepEqual(wrong, []);
+  assert.ok(Math.abs(markedStarts(times['mat.1'], 25, 253.7, 2)[1] - 22.7) < .5); // длинное вступление перед главой
+  assert.equal(markedStarts(times['mat.1'], 25, 200, 2), null); // другая запись
 });
 
 test('глава по слову «Глава»', () => {
