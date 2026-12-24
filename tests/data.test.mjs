@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { BOOKS, PLAN } from '../site/data/index.js';
 import { guessChapters, verseStarts, markedStarts } from '../site/js/audio.js';
 import { guessBook, guessBookOf } from '../site/js/archive.js';
+import { NEWS, LATEST, unseen } from '../site/data/news.js';
 import { makeBackup, readBackup } from '../site/js/backup.js';
 import { onlineUrl, onlineEnd } from '../site/data/online.js';
 import * as P from '../site/js/plan.js';
@@ -93,6 +94,18 @@ test('точное время стихов: по одному на стих, п�
   assert.deepEqual(wrong, []);
   assert.ok(Math.abs(markedStarts(times['mat.1'], 25, 253.7, 2)[1] - 22.7) < .5); // длинное вступление перед главой
   assert.equal(markedStarts(times['mat.1'], 25, 200, 2), null); // другая запись
+});
+
+test('новости: видны только новые, порядок верный', () => {
+  assert.equal(unseen().length, NEWS.length); assert.equal(unseen(LATEST).length, 0);
+  assert.deepEqual(unseen('2026-12-24').map(n => n.id).slice(-1), ['2026-12-24.2']);
+  assert.deepEqual(NEWS.map(n => n.id), NEWS.map(n => n.id).sort().reverse());
+});
+
+test('точное время есть у каждой главы и стиха', () => {
+  const times = JSON.parse(readFileSync(new URL('../site/data/times.json', import.meta.url)));
+  for (const b of BOOKS) { const d = JSON.parse(readFileSync(new URL(`../site/data/${b.id}.json`, import.meta.url))), chs = d.chapters ?? d;
+    chs.forEach((v, i) => { const t = times[`${b.id}.${i + 1}`]; assert.ok(t?.length === v.length && t.slice(1).every(x => x > 0), `${b.id} ${i + 1}`); }); }
 });
 
 test('резервная копия: туда и обратно, чужое и опасное отбрасывается', () => {

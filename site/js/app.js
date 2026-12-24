@@ -85,7 +85,7 @@ async function shareApp() {
 }
 
 // ---------- Что нового ----------
-const newsList = list => list.map(n => `<h3>${P.shortDate(n.id)}</h3><ul class="points">${n.items.map(([t, d]) => `<li>${I.check}<span><b>${t}:</b> ${d}</span></li>`).join('')}</ul>`).join('');
+const newsList = list => list.map(n => `<h3>${P.shortDate(n.id.slice(0, 10))}</h3><ul class="points">${n.items.map(([t, d]) => `<li>${I.check}<span><b>${t}:</b> ${d}</span></li>`).join('')}</ul>`).join('');
 function newsScreen() {
   view.innerHTML = `<header class="top"><a class="link" href="#/settings">${I.back}Настройки</a><h1>Что нового</h1></header>${newsList(NEWS)}`;
 }
@@ -357,7 +357,7 @@ function settingsScreen() {
     <section><h2>Работа без интернета</h2><p id="offline"></p>
       <button class="btn" data-act="download" id="dl" hidden>Докачать</button></section>
     <section><h2>О приложении</h2><div class="pair"><a class="btn" href="#/news">Что нового</a><a class="btn" href="#/about">Как поставить</a></div>
-      <button class="btn wide gap" data-act="shareApp">Поделиться приложением</button><p class="note">Версия от ${P.shortDate(LATEST)}</p></section>
+      <button class="btn wide gap" data-act="shareApp">Поделиться приложением</button><p class="note">Версия от ${P.shortDate(LATEST.slice(0, 10))}</p></section>
     <p class="note">Синодальный перевод, 66 канонических книг. Источник: <a href="https://github.com/bibleapi/bibleapi-bibles-json">bibleapi-bibles-json</a>. Слова в квадратных скобках стоят так в исходном издании.</p>`;
   // Имена голосов приходят от системы — вставляем как текст, не как HTML
   const sel = $('#voice');
