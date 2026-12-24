@@ -82,6 +82,26 @@ await page.evaluate(n => speechSynthesis.cur.onboundary({ charIndex: n }), v4.le
 assert.equal(await page.textContent('.pos'), '5 / 25');
 await page.click('[data-act=play]'); await page.waitForTimeout(50); await page.click('[data-act=play]');
 assert.ok((await said()).text.startsWith((await v(4)).slice(5)), 'продолжение внутри предложения');
+// Закладка долгим нажатием; отпускание пальца не запускает стих и не закрывает меню
+const hold = async i => { await page.locator(`#text p >> nth=${i}`).scrollIntoViewIfNeeded(); const b = await page.locator(`#text p >> nth=${i}`).boundingBox(); await page.mouse.move(b.x + 60, b.y + 12); await page.mouse.down(); await page.waitForSelector('#sheet[open]'); await page.mouse.up(); };
+const before = await page.textContent('.pos');
+await hold(7); await page.waitForTimeout(100); await shot('17-sheet'); await wide();
+assert.equal(await page.locator('#sheet[open] h2').textContent(), 'Быт 2:8'); assert.equal(await page.textContent('.pos'), before);
+await page.click('text=Добавить закладку'); assert.equal(await page.locator('#text .bm').getAttribute('data-i'), '7');
+await hold(7); await page.click('text=Убрать закладку'); assert.equal(await page.locator('#text .bm').count(), 0);
+await hold(7); await page.click('text=Добавить закладку');
+// Таймер сна: голос iPhone, до конца главы
+await page.click('[data-act=aa]'); await page.selectOption('#sleep', 'chapter'); await page.click('[data-act=aa]');
+assert.equal((await page.textContent('.sleep')).trim(), 'до конца главы'); await wide();
+await page.click('#text p >> nth=24'); await page.waitForTimeout(150); await page.evaluate(() => speechSynthesis.end());
+await h1('От Матфея 1'); await page.waitForTimeout(200);
+assert.equal(await page.evaluate(() => speechSynthesis.speaking), false, 'таймер сна остановил чтение');
+assert.equal(await page.locator('.sleep:visible').count(), 0);
+await page.goto(url + '#/marks'); await h1('Закладки'); await page.waitForFunction(() => document.querySelector('.marks span')?.textContent.startsWith('И насадил')); await shot('18-marks'); await wide();
+await page.reload(); await page.click('[data-act=openMark]'); await h1('Бытие 2'); assert.equal(await page.textContent('.pos'), '8 / 25'); assert.equal(await page.locator('#text .bm').count(), 1);
+await page.goto(url + '#/marks'); await page.click('[data-act=delMark]'); await page.waitForSelector('text=Пока нет.');
+await page.goto(url + '#/today'); await page.click('[data-act=tick] >> nth=1'); await h1('Сегодня');
+await page.click('[data-act=tick] >> nth=1'); await page.click('.readings a >> nth=1'); await h1('Бытие 2');
 // Дочитать главу → отметка и переход к следующей
 await page.click('#text p >> nth=24'); await page.waitForTimeout(150);
 await page.evaluate(() => speechSynthesis.end());
@@ -121,7 +141,7 @@ await page.waitForFunction(() => /\d:/.test(document.querySelector('.pos').textC
 assert.ok(Math.abs(sec(await page.textContent('.pos')) - sec(left)) <= 2, 'продолжение с того же места');
 // Запись кончилась → следующая глава с записью → глава без записи голосом iPhone
 await page.click('[data-act=play]'); await page.click('#text p >> nth=21');
-for (let i = 0; i < 2; i++) await page.click('[data-act=next]');
+await page.evaluate(() => { for (let i = 0; i < 2; i++) document.querySelector('[data-act=next]').click(); });
 await h1('Руфь 2'); await page.waitForSelector('.main[aria-label=Пауза]');
 await h1('Руфь 3');
 await page.waitForFunction(() => speechSynthesis.said.at(-1).text.startsWith('Руфь. Глава 3. '));
@@ -137,6 +157,12 @@ await page.goto(url + '#/read/rut/3'); await h1('Руфь 3'); await page.waitFo
 await page.waitForTimeout(200); assert.equal(asked.length, 0, 'без нажатия трафика нет');
 await page.click('[data-act=play]'); await page.waitForFunction(() => /^−0:1\d/.test(document.querySelector('.pos').textContent));
 assert.match(asked[0], /kniga-ruf-2\/03-ruf\.mp3$/); await shot('14-online');
+// Таймер на время: останавливает по ходу звука, даже если обычный таймер не сработал
+await page.click('[data-act=aa]'); await page.selectOption('#sleep', '30'); await page.click('[data-act=aa]');
+assert.equal((await page.textContent('.sleep')).trim(), '30 мин'); await shot('19-sleep');
+await page.evaluate(() => { const n = Date.now; Date.now = () => n() + 31 * 60000; setTimeout(() => { Date.now = n; }, 1500); });
+await page.waitForSelector('.main[aria-label=Слушать]'); await page.waitForSelector('text=Таймер сна остановил чтение'); assert.equal(await page.locator('.sleep:visible').count(), 0);
+await page.waitForTimeout(1500); await page.click('[data-act=play]'); await page.waitForSelector('.main[aria-label=Пауза]');
 await page.click('#text p >> nth=16'); await page.click('[data-act=next]'); await h1('Руфь 4');
 await page.waitForSelector('.main[aria-label=Пауза]'); assert.match(asked.at(-1), /04-ruf\.mp3$/);
 // Подсветка идёт за голосом: в Мф 1 до второго стиха 22,7 с, а не доля от длины текста

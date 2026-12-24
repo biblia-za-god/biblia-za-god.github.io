@@ -8,7 +8,7 @@ import { openZip, guessBookOf } from './archive.js';
 import { Player, supported, russianVoices, onVoices } from './speech.js';
 
 const $ = s => document.querySelector(s);
-const view = $('#view'), playerBar = $('#player'), root = document.documentElement;
+const view = $('#view'), playerBar = $('#player'), sheet = $('#sheet'), root = document.documentElement;
 const byId = Object.fromEntries(BOOKS.map(b => [b.id, b]));
 const RATES = [0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 const FONT = { min: 18, max: 40, step: 2 };
@@ -22,6 +22,7 @@ let offline = { have: 0, total: BOOKS.length, failed: false };
 
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const I = {
+  close: svg('<path d="M6 6l12 12M18 6L6 18"/>'), mark: svg('<path d="M7 4h10v16l-5-4-5 4z"/>'), moon: svg('<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.500z"/>'),
   back: svg('<path d="M15 5l-7 7 7 7"/>'), next: svg('<path d="M9 5l7 7-7 7"/>'), check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   play: svg('<path class="fill" d="M8 5v14l11-7z"/>'), pause: svg('<path class="fill" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>'),
   back10: '<span class="sec">−10</span>', fwd10: '<span class="sec">+10</span>',
@@ -116,7 +117,83 @@ function booksScreen() {
   }).join('')}</ul>`;
   view.innerHTML = `<header class="top"><h1>Библия</h1></header>
     ${l && byId[l.id] ? `<a class="btn primary wide" href="${readHref(l.id, l.ch, l.day)}">Продолжить: ${byId[l.id].short} ${l.ch}:${l.i + 1}</a>` : ''}
+    <a class="link" href="#/marks">${I.mark}&nbsp;Закладки${Object.keys(state.bookmarks).length ? `: ${Object.keys(state.bookmarks).length}` : ''}</a>
     ${group('ВЗ')}${group('НЗ')}`;
+}
+
+// ---------- Закладки ----------
+const verseRef = (id, ch, i) => `${byId[id].short} ${ch}:${i + 1}`;
+const markKey = (id, ch, i) => `${id}.${ch}.${i + 1}`;
+function setMark(id, ch, i, on) {
+  if (on) state.bookmarks[markKey(id, ch, i)] = Date.now(); else delete state.bookmarks[markKey(id, ch, i)];
+  save();
+  if (reader?.book.id === id && reader.ch === ch) view.querySelector(`#text [data-i="${i}"]`)?.classList.toggle('bm', on);
+}
+async function marksScreen() {
+  const list = Object.entries(state.bookmarks).sort((a, b) => b[1] - a[1]).map(([k]) => { const [id, ch, v] = k.split('.'); return { id, ch: +ch, i: v - 1 }; }).filter(m => byId[m.id]);
+  view.innerHTML = `<header class="top"><a class="link" href="#/books">${I.back}Все книги</a><h1>Закладки</h1></header>
+    ${list.length ? `<ul class="marks">${list.map(m => `<li><button data-act="openMark" data-id="${m.id}" data-ch="${m.ch}" data-i="${m.i}"><b>${verseRef(m.id, m.ch, m.i)}</b><span></span></button>
+      <button class="icon" data-act="delMark" data-id="${m.id}" data-ch="${m.ch}" data-i="${m.i}" aria-label="Убрать закладку ${verseRef(m.id, m.ch, m.i)}">${I.close}</button></li>`).join('')}</ul>`
+    : '<p>Пока нет. Откройте главу, нажмите на стих и удерживайте палец: появится меню с закладкой.</p>'}`;
+  const spans = [...view.querySelectorAll('.marks span')];
+  list.forEach((m, n) => loadBook(m.id).then(t => { spans[n].textContent = t[m.ch - 1]?.[m.i] ?? ''; }).catch(() => {}));
+}
+
+// Меню стиха: долгое нажатие (на компьютере — правая кнопка)
+let held = false, holdTimer;
+function verseMenu(p) {
+  if (sheet.open) return;
+  const { book, ch } = reader, i = +p.dataset.i, on = !!state.bookmarks[markKey(book.id, ch, i)];
+  const text = `${player.verses[i]} (${verseRef(book.id, ch, i)})`;
+  sheet.innerHTML = `<h2 tabindex="-1" autofocus>${verseRef(book.id, ch, i)}</h2><div class="stack"><button class="btn primary" value="mark">${I.mark}${on ? 'Убрать закладку' : 'Добавить закладку'}</button>
+    <button class="btn" value="copy">Скопировать стих</button>${navigator.share ? '<button class="btn" value="share">Поделиться</button>' : ''}<button class="btn" value="">Отмена</button></div>`;
+  sheet.onclick = async e => {
+    if (held) { held = false; return; } // это палец отпустили после удержания
+    const b = e.target.closest('button');
+    if (!b && e.target !== sheet) return;
+    sheet.close();
+    if (b?.value === 'mark') { setMark(book.id, ch, i, !on); toast(on ? 'Закладка убрана' : 'Закладка добавлена'); }
+    if (b?.value === 'copy') await navigator.clipboard.writeText(text).then(() => toast('Стих скопирован'), () => toast('Не удалось скопировать'));
+    if (b?.value === 'share') await navigator.share({ text }).catch(() => {});
+  };
+  sheet.showModal();
+}
+let holdAt = null;
+document.addEventListener('pointerdown', e => {
+  held = false; clearTimeout(holdTimer);
+  const p = e.isPrimary && e.button === 0 && e.target.closest('#text p');
+  if (!p) return;
+  holdAt = [e.clientX, e.clientY];
+  holdTimer = setTimeout(() => { if (reader && p.isConnected) { held = true; verseMenu(p); } }, 500);
+});
+document.addEventListener('pointermove', e => { if (holdAt && Math.hypot(e.clientX - holdAt[0], e.clientY - holdAt[1]) > 10) clearTimeout(holdTimer); });
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => clearTimeout(holdTimer));
+addEventListener('scroll', () => clearTimeout(holdTimer), { passive: true });
+document.addEventListener('contextmenu', e => { const p = reader && e.target.closest('#text p'); if (p) { e.preventDefault(); clearTimeout(holdTimer); verseMenu(p); } });
+
+// ---------- Таймер сна ----------
+let sleep = null, sleepTimer; // 'chapter' — до конца главы, число — когда остановиться
+const sleepLeft = () => `${Math.max(1, Math.ceil((sleep - Date.now()) / 60000))} мин`;
+const sleepOptions = () => (typeof sleep === 'number' ? `<option value="keep" selected>Осталось ${sleepLeft()}</option>` : '') +
+  [['', 'Выключен'], ['chapter', 'До конца главы'], [15, '15 минут'], [30, '30 минут'], [45, '45 минут'], [60, '1 час']].map(([v, t]) => `<option value="${v}"${v === (sleep ?? '') ? ' selected' : ''}>${t}</option>`).join('');
+function setSleep(v) {
+  if (v === 'keep') return;
+  clearTimeout(sleepTimer);
+  sleep = v === 'chapter' ? v : +v ? Date.now() + v * 60000 : null;
+  if (+v) sleepTimer = setTimeout(checkSleep, v * 60000 + 100);
+  showSleep();
+}
+function showSleep() {
+  const pill = playerBar.querySelector('.sleep'), sel = $('#sleep');
+  if (pill) { pill.hidden = !sleep; pill.lastChild.textContent = sleep === 'chapter' ? 'до конца главы' : sleep ? sleepLeft() : ''; }
+  if (sel && sel !== document.activeElement) sel.innerHTML = sleepOptions();
+}
+/** Экран может быть заблокирован, поэтому время сверяем и по ходу звука, а не только таймером */
+function checkSleep() {
+  if (typeof sleep !== 'number' || Date.now() < sleep) return false;
+  setSleep('');
+  if (player.playing) { player.pause(); toast('Таймер сна остановил чтение'); }
+  return true;
 }
 
 function bookScreen(b) {
@@ -314,8 +391,9 @@ async function readScreen(book, ch, day) {
   view.innerHTML = `<header class="readtop"><button class="icon" data-act="back" aria-label="Назад">${I.back}</button>
       <h1>${chapterTitle(book, ch)}</h1><button class="icon aa" data-act="aa" aria-label="Размер шрифта" aria-expanded="false">Аа</button></header>
     <div id="aa" hidden><span class="stepper"><button data-act="font" data-d="-1" aria-label="Меньше">А−</button><output>${state.settings.font}</output><button data-act="font" data-d="1" aria-label="Больше">А+</button></span>
-      ${sourceButtons(hasAudio(book.id, ch) ? 'Моя запись' : 'Чтец')}</div>
-    <article id="text">${verses.map((t, i) => `<p data-i="${i}"><sup>${i + 1}</sup>${t}</p>`).join('')}</article>
+      ${sourceButtons(hasAudio(book.id, ch) ? 'Моя запись' : 'Чтец')}
+      <label class="row">Таймер сна <select id="sleep">${sleepOptions()}</select></label></div>
+    <article id="text">${verses.map((t, i) => `<p data-i="${i}"${state.bookmarks[markKey(book.id, ch, i)] ? ' class="bm"' : ''}><sup>${i + 1}</sup>${t}</p>`).join('')}</article>
     <footer class="readend" id="readend"></footer>`;
   playerBar.hidden = false;
   document.body.classList.add('reading');
@@ -363,7 +441,8 @@ function renderPlayer() {
     <button data-act="prev" aria-label="${r ? 'Назад на 10 секунд' : 'Предыдущий стих'}">${r ? I.back10 : I.prevV}</button>
     <button data-act="play" class="main"></button>
     <button data-act="next" aria-label="${r ? 'Вперёд на 10 секунд' : 'Следующий стих'}">${r ? I.fwd10 : I.nextV}</button>
-    <span class="pos"></span>`; }
+    <span class="pos"></span>
+    <button class="sleep" data-act="openAa" aria-label="Таймер сна" hidden>${I.moon}<span></span></button>`; showSleep(); }
   playerBar.querySelector('.rate').textContent = rateText(player.rate);
   const main = playerBar.querySelector('.main');
   main.innerHTML = player.playing ? I.pause : I.play;
@@ -377,8 +456,8 @@ function renderPos() {
 
 let shown = null;
 tts.onchange = rec.onchange = () => {
-  if (!reader) return;
-  renderPlayer();
+  if (!reader || (sleep && player.playing && checkSleep())) return;
+  renderPlayer(); showSleep();
   const el = view.querySelector(`[data-i="${player.index}"]`);
   if (el !== shown) {
     shown?.classList.remove('on');
@@ -395,13 +474,17 @@ function remember() {
 rec.ontime = () => {
   if (!reader || player !== rec) return;
   renderPos();
+  if (sleep) { checkSleep(); showSleep(); }
   if (Math.abs((state.last?.t ?? 0) - rec.time) >= 5) remember();
 };
 tts.onfinish = rec.onfinish = () => {
   if (!reader) return; // проверка голоса в настройках
   setDone(reader.book.id, reader.ch, true);
-  playAfterLoad = !!neighbour(1);
+  const asleep = sleep === 'chapter' || checkSleep();
+  if (asleep) setSleep('');
+  playAfterLoad = !asleep && !!neighbour(1);
   if (!go(1)) { renderReadEnd(); toast(reader.day != null ? 'Чтение на этот день закончено' : 'Конец Библии'); }
+  else if (asleep) toast('Таймер сна остановил чтение');
 };
 tts.onerror = rec.onerror = m => toast(m);
 // Запись не открылась (нет сети, файл повреждён) — продолжаем с того же стиха голосом телефона
@@ -427,6 +510,9 @@ const actions = {
   back: () => { if (history.length > 1) history.back(); else location.replace(reader?.day != null ? '#/today' : '#/books'); },
   retry: () => route(),
   aa: el => { const p = $('#aa'); p.hidden = !p.hidden; el.setAttribute('aria-expanded', !p.hidden); },
+  openAa: () => { if ($('#aa').hidden) actions.aa($('.aa')); },
+  openMark: el => { const { id, ch, i } = el.dataset; state.last = { id, ch: +ch, i: +i }; save(); location.hash = readHref(id, +ch); },
+  delMark: el => { const { id, ch, i } = el.dataset; setMark(id, +ch, +i, false); marksScreen(); },
   font: el => {
     const s = state.settings;
     s.font = Math.min(FONT.max, Math.max(FONT.min, s.font + el.dataset.d * FONT.step));
@@ -457,6 +543,7 @@ function unlock() { rec.unlock(); if (player !== tts || !reader) tts.unlock(); }
 if ('mediaSession' in navigator) for (const [k, f] of Object.entries({ play: () => rec.play(), pause: () => rec.pause(), seekbackward: () => rec.seek(-10), seekforward: () => rec.seek(10) })) { try { navigator.mediaSession.setActionHandler(k, () => { if (reader && player === rec) f(); }); } catch { /* не поддерживается */ } }
 
 document.addEventListener('click', e => {
+  if (held) { held = false; return; }
   const el = e.target.closest('[data-act]');
   if (el) return actions[el.dataset.act](el);
   const verse = e.target.closest('#text p');
@@ -465,6 +552,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const { id, value } = e.target;
+  if (id === 'sleep') { e.target.blur(); setSleep(value); toast(value === 'chapter' ? 'Чтение остановится в конце главы' : +value ? `Чтение остановится через ${sleepLeft()}` : 'Таймер сна выключен'); }
   if (id === 'rate') setRate(+value);
   if (id === 'voice') { state.settings.voice = value; save(); tts.setVoice(value); }
   if (id === 'zips' && e.target.files.length) importPicked([...e.target.files]);
@@ -494,6 +582,7 @@ function route() {
   if (name === 'plan') { setTab('plan'); planScreen(); }
   else if (name === 'books') { setTab('books'); booksScreen(); }
   else if (name === 'book' && book) { setTab('books'); bookScreen(book); }
+  else if (name === 'marks') { setTab('books'); marksScreen(); }
   else if (name === 'import') { setTab('settings'); importScreen(); }
   else if (name === 'files' && book) { setTab('settings'); filesScreen(book); }
   else if (name === 'settings') { setTab('settings'); settingsScreen(); }
