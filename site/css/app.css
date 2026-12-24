@@ -52,6 +52,21 @@ svg .fill { fill: currentColor; stroke-width: 1; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 1rem; margin-bottom: 1.2rem; }
 .card p { margin: 0; }
 
+.hero { text-align: center; }
+.hero .link { display: flex; }
+.hero > img { border-radius: 20px; margin: .4rem auto .6rem; }
+.hero .lead { margin-bottom: 0; }
+.screens { display: flex; gap: .8rem; justify-content: center; margin: 1.6rem 0; }
+.screens img { width: calc(50% - .4rem); max-width: 230px; height: auto; border: 1px solid var(--line); border-radius: 18px; }
+.points li { display: flex; gap: .7rem; padding: .4rem 0; }
+.points svg { color: var(--accent); margin-top: .05em; }
+.steps { margin: .6rem 0 0; padding-left: 1.4rem; }
+.steps li { padding: .35rem 0; }
+.steps svg { vertical-align: -.3em; color: var(--accent); }
+summary { min-height: 32px; font-weight: 600; cursor: pointer; }
+.gap { margin-top: .8rem; }
+dialog h2 svg { vertical-align: -.25em; margin-right: .4rem; color: var(--accent); }
+dialog .btn.wide { margin-top: 1rem; }
 .readings li { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
 .readings a { flex: 1; padding: .95rem 0; font-size: 1.25rem; text-decoration: none; }
 .readings .done a { color: var(--muted); }
@@ -114,7 +129,8 @@ select, input[type=date] { min-height: 44px; max-width: 100%; padding: .3rem .7r
 .marks .icon { color: var(--muted); }
 dialog { box-sizing: border-box; width: min(100%, 30rem); max-width: 100%; margin: auto auto 0; border: 0; border-radius: 18px 18px 0 0; padding: 1.1rem 1.1rem calc(env(safe-area-inset-bottom) + 1.1rem); background: var(--bg); color: var(--text); }
 dialog::backdrop { background: rgb(0 0 0 / .45); }
-dialog h2 { outline: 0; margin: 0 0 .9rem; }
+dialog h2:focus-visible { outline: 0; }
+dialog h2 { margin: 0 0 .9rem; }
 .readend { margin-top: 2rem; }
 
 #tabs { position: fixed; inset: auto 0 0; z-index: 3; display: flex; background: var(--surface); border-top: 1px solid var(--line); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }

@@ -43,7 +43,10 @@ const h1 = t => page.locator('h1', { hasText: t }).waitFor();
 const wide = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'горизонтальная прокрутка');
 
 await page.goto(url);
-await h1('Библия за год'); await shot('1-start'); await wide();
+await h1('Библия за год'); await page.waitForSelector('text=Как поставить'); await shot('21-about'); await wide();
+assert.equal(await page.locator('details[open]').count(), 1); assert.equal(await page.locator('#sheet[open]').count(), 0);
+await page.waitForTimeout(300); assert.equal(await page.evaluate(async () => { let n = 0; for (const k of await caches.keys()) if (k.startsWith('bible-')) n += (await (await caches.open(k)).keys()).length; return n; }), 0, 'гостю тексты не качаем');
+await page.click('text=Открыть в браузере'); await page.waitForSelector('text=Когда начнём?'); await shot('1-start'); await wide();
 await page.click('text=Начать сегодня');
 await h1('Сегодня'); await wide();
 await page.click('[data-act=tick] >> nth=0');
@@ -210,6 +213,13 @@ await page.waitForFunction(() => document.querySelector('.pos').textContent === 
 await page.goto(url + '#/settings'); await page.click('[data-act=delAudio]'); await page.waitForSelector('text=Пока нет.');
 rmSync(dir, { recursive: true });
 
+// Обновление: окно один раз, дальше — список в настройках
+await page.evaluate(() => { const s = JSON.parse(localStorage['bible.v1']); delete s.seen; localStorage['bible.v1'] = JSON.stringify(s); });
+await page.reload(); await page.waitForSelector('#sheet[open] >> text=Приложение обновлено'); await page.waitForTimeout(100); await shot('22-updated'); await wide();
+await page.click('text=Понятно'); await page.reload(); await h1('Настройки'); await page.waitForTimeout(100); assert.equal(await page.locator('#sheet[open]').count(), 0);
+await page.evaluate(() => { sessionStorage.updated = '1'; }); await page.reload(); await page.waitForSelector('#toast.show >> text=Приложение обновлено');
+await page.click('text=Что нового'); await h1('Что нового'); await wide(); await page.click('[data-tab=settings]'); await page.click('text=Как поставить'); await h1('Библия за год'); await page.waitForSelector('text=Поделиться приложением'); await wide();
+await page.click('[data-tab=settings]'); await h1('Настройки');
 // Резервная копия: сохранить, всё потерять, восстановить
 await page.evaluate(() => { const s = JSON.parse(localStorage['bible.v1']); s.bookmarks = { 'rom.8.28': 1 }; localStorage['bible.v1'] = JSON.stringify(s); delete Navigator.prototype.canShare; });
 await page.reload(); await h1('Настройки');

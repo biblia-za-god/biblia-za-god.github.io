@@ -1,4 +1,5 @@
 import { BOOKS, PLAN } from '../data/index.js';
+import { NEWS, LATEST, unseen } from '../data/news.js';
 import { onlineUrl, onlineEnd, ONLINE_PAGE } from '../data/online.js';
 import { state, save, isDone, setDone, onSaveError } from './store.js';
 import * as P from './plan.js';
@@ -23,6 +24,7 @@ let offline = { have: 0, total: BOOKS.length, failed: false };
 
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const I = {
+  share: svg('<path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/>'), plus: svg('<path d="M5 3.500h14a1.500 1.500 0 0 1 1.500 1.500v14a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 19V5A1.500 1.500 0 0 1 5 3.500zM12 8v8M8 12h8"/>'),
   close: svg('<path d="M6 6l12 12M18 6L6 18"/>'), mark: svg('<path d="M7 4h10v16l-5-4-5 4z"/>'), moon: svg('<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.500z"/>'),
   back: svg('<path d="M15 5l-7 7 7 7"/>'), next: svg('<path d="M9 5l7 7-7 7"/>'), check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   play: svg('<path class="fill" d="M8 5v14l11-7z"/>'), pause: svg('<path class="fill" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>'),
@@ -47,7 +49,61 @@ onSaveError.handler = () => toast('Не удалось сохранить: в Sa
 // ---------- Экраны ----------
 const today = () => state.start ? P.dayIndex(state.start, P.todayISO()) : null;
 
+// ---------- Знакомство и установка ----------
+const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/.test(navigator.userAgent);
+let installPrompt = null; // Android и компьютер: браузер сам предлагает установку
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; const b = $('#install'); if (b) b.hidden = false; });
+let lookInside = false; // человек решил попробовать без установки
+
+function aboutScreen(first) {
+  const ios = `<ol class="steps"><li>Нажмите <b>«Поделиться»</b> ${I.share} внизу или вверху экрана. Если значка нет, сначала нажмите «•••».</li>
+    <li>Прокрутите список и выберите <b>«На экран “Домой”»</b> ${I.plus}</li><li>Нажмите <b>«Добавить»</b> и откройте приложение с новой иконки.</li></ol>
+    <p class="note">Если ссылка открылась внутри Telegram, Instagram или другого приложения, сначала откройте её в Safari или Chrome.</p>`;
+  const android = `<button class="btn primary wide" id="install" data-act="install"${installPrompt ? '' : ' hidden'}>Установить</button>
+    <ol class="steps"><li>Откройте эту страницу в Chrome.</li><li>Нажмите меню <b>⋮</b> справа вверху.</li><li>Выберите <b>«Установить приложение»</b> или <b>«Добавить на главный экран»</b>.</li></ol>`;
+  const part = (title, body, open) => `<details class="card"${open ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
+  view.innerHTML = `<header class="top hero">${first ? '' : `<a class="link" href="#/settings">${I.back}Настройки</a>`}<img src="icons/icon-192.png" alt="" width="84" height="84"><h1>Библия за год</h1>
+      <p class="lead">Читайте или слушайте понемногу каждый день. Бесплатно, без рекламы и регистрации.</p></header>
+    ${first ? '<div class="stack"><a class="btn primary" href="#how" data-act="how">Поставить на телефон</a><button class="btn" data-act="lookInside">Открыть в браузере</button></div>' : ''}
+    <div class="screens"><img src="about/today.jpg" alt="План на сегодня" width="390" height="844"><img src="about/read.jpg" alt="Чтение главы" width="390" height="844"></div>
+    <ul class="points"><li>${I.check}<span><b>План на 365 дней.</b> Каждый день несколько глав, прочитанное отмечается.</span></li>
+      <li>${I.check}<span><b>Читает живой голос.</b> Стих подсвечивается, есть таймер сна.</span></li>
+      <li>${I.check}<span><b>Работает без интернета.</b> Весь текст Синодального перевода сохраняется на телефоне. Для чтеца нужна сеть.</span></li>
+      <li>${I.check}<span><b>Крупный шрифт и тёмная тема.</b></span></li>
+      <li>${I.check}<span><b>Ничего о вас не собирает.</b> Отметки и закладки остаются на вашем телефоне.</span></li></ul>
+    <h2 id="how">Как поставить</h2><p>Магазин приложений не нужен, это займёт полминуты.</p>
+    ${part('iPhone и iPad', ios, isIOS || !isAndroid)}${part(isIOS || isAndroid ? 'Android' : 'Android и компьютер', android, !isIOS)}
+    ${first ? '<button class="btn wide" data-act="lookInside">Сначала посмотреть в браузере</button><p class="note">Отметки в браузере и в установленном приложении хранятся отдельно, поэтому план лучше начинать уже в приложении.</p>' : '<button class="btn primary wide" data-act="shareApp">Поделиться приложением</button>'}`;
+  view.querySelectorAll('.screens img').forEach(i => { i.onerror = () => i.remove(); }); // без сети снимков нет
+}
+async function shareApp() {
+  const url = location.origin + location.pathname, text = 'Библия за год: план на каждый день, можно читать и слушать. Бесплатно и без рекламы.';
+  if (navigator.share) return navigator.share({ title: 'Библия за год', text, url }).catch(() => {});
+  await navigator.clipboard.writeText(`${text}\n${url}`).then(() => toast('Ссылка скопирована'), () => toast(url));
+}
+
+// ---------- Что нового ----------
+const newsList = list => list.map(n => `<h3>${P.shortDate(n.id)}</h3><ul class="points">${n.items.map(([t, d]) => `<li>${I.check}<span><b>${t}:</b> ${d}</span></li>`).join('')}</ul>`).join('');
+function newsScreen() {
+  view.innerHTML = `<header class="top"><a class="link" href="#/settings">${I.back}Настройки</a><h1>Что нового</h1></header>${newsList(NEWS)}`;
+}
+/** Один раз после обновления: подтверждение и список изменений. Новичкам показывать нечего */
+function announceUpdate() {
+  let clicked = false;
+  try { clicked = sessionStorage.updated === '1'; delete sessionStorage.updated; } catch { /* хранилище закрыто */ }
+  const old = state.start || state.last, list = old ? unseen(state.seen) : [];
+  if (state.seen !== LATEST) { state.seen = LATEST; if (old) save(); }
+  if (list.length) {
+    sheet.innerHTML = `<h2 tabindex="-1" autofocus>${I.check}Приложение обновлено</h2>${newsList(list)}<button class="btn primary wide">Понятно</button>`;
+    sheet.onclick = e => { if (e.target === sheet || e.target.closest('button')) sheet.close(); };
+    sheet.showModal();
+  } else if (clicked) toast('Приложение обновлено');
+}
+
 function startScreen() {
+  if (!standalone && !lookInside) return aboutScreen(true);
   const iso = P.todayISO(), jan = `${+iso.slice(0, 4) + 1}-01-01`;
   view.innerHTML = `<header class="top"><h1>Библия за год</h1></header>
     <p class="lead">365 дней: каждый день Ветхий Завет и глава из Нового Завета или псалом. Когда начнём?</p>
@@ -56,7 +112,7 @@ function startScreen() {
       <button class="btn" data-act="start" data-date="${jan}">С 1 января ${jan.slice(0, 4)}</button>
       <label class="row">Другая дата <input type="date" id="startDate" value="${iso}"></label>
     </div>
-    <p class="note">Дату можно изменить в настройках. Чтобы приложение открывалось без интернета, в Safari нажмите «Поделиться» и выберите «На экран “Домой”».</p>`;
+    <p class="note">Дату можно изменить в настройках.</p>`;
 }
 
 function dayScreen(asked) {
@@ -300,6 +356,8 @@ function settingsScreen() {
       <button class="btn danger" data-act="reset">Сбросить отметки о прочтении</button></section>
     <section><h2>Работа без интернета</h2><p id="offline"></p>
       <button class="btn" data-act="download" id="dl" hidden>Докачать</button></section>
+    <section><h2>О приложении</h2><div class="pair"><a class="btn" href="#/news">Что нового</a><a class="btn" href="#/about">Как поставить</a></div>
+      <button class="btn wide gap" data-act="shareApp">Поделиться приложением</button><p class="note">Версия от ${P.shortDate(LATEST)}</p></section>
     <p class="note">Синодальный перевод, 66 канонических книг. Источник: <a href="https://github.com/bibleapi/bibleapi-bibles-json">bibleapi-bibles-json</a>. Слова в квадратных скобках стоят так в исходном издании.</p>`;
   // Имена голосов приходят от системы — вставляем как текст, не как HTML
   const sel = $('#voice');
@@ -532,7 +590,11 @@ rec.onfail = wasPlaying => {
 
 // ---------- Действия ----------
 const actions = {
-  start: el => { state.start = el.dataset.date; save(); route(); },
+  start: el => { state.start = el.dataset.date; state.seen = LATEST; save(); route(); download(); },
+  lookInside: () => { lookInside = true; route(); scrollTo(0, 0); },
+  how: (el, e) => { e.preventDefault(); $('#how').scrollIntoView({ behavior: 'smooth' }); },
+  install: async () => { const p = installPrompt; if (!p) return; installPrompt = null; $('#install').hidden = true; p.prompt(); },
+  shareApp: () => shareApp(),
   tick: el => { setDone(el.dataset.id, +el.dataset.ch, !isDone(el.dataset.id, +el.dataset.ch)); const y = scrollY; route(); scrollTo(0, y); },
   shift: () => {
     if (!confirm('Сдвинуть план так, чтобы первый непрочитанный день стал сегодняшним? Отметки сохранятся.')) return;
@@ -578,7 +640,7 @@ if ('mediaSession' in navigator) for (const [k, f] of Object.entries({ play: () 
 document.addEventListener('click', e => {
   if (held) { held = false; return; }
   const el = e.target.closest('[data-act]');
-  if (el) return actions[el.dataset.act](el);
+  if (el) return actions[el.dataset.act](el, e);
   const verse = e.target.closest('#text p');
   // Выделение текста для копирования не должно запускать озвучку
   if (verse && !String(getSelection())) { player.jump(+verse.dataset.i); if (!player.playing) player.play(); }
@@ -617,6 +679,8 @@ function route() {
   else if (name === 'books') { setTab('books'); booksScreen(); }
   else if (name === 'book' && book) { setTab('books'); bookScreen(book); }
   else if (name === 'marks') { setTab('books'); marksScreen(); }
+  else if (name === 'about') { setTab('settings'); aboutScreen(false); }
+  else if (name === 'news') { setTab('settings'); newsScreen(); }
   else if (name === 'import') { setTab('settings'); importScreen(); }
   else if (name === 'files' && book) { setTab('settings'); filesScreen(book); }
   else if (name === 'settings') { setTab('settings'); settingsScreen(); }
@@ -635,6 +699,7 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------- Офлайн и обновления ----------
 async function download() {
+  if (!state.start && !state.last && !standalone) return; // просто зашли посмотреть — трафик не тратим
   offline.failed = false;
   try { offline.failed = !await downloadAll((have, total) => { offline.have = have; offline.total = total; showOffline(); }); }
   catch { offline.failed = true; }
@@ -647,7 +712,7 @@ async function setupWorker() {
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !busy) location.reload(); });
   const reg = await navigator.serviceWorker.register('sw.js');
-  const offer = () => { if (reg.waiting && navigator.serviceWorker.controller) toast('Есть новая версия', { label: 'Обновить', run: () => reg.waiting.postMessage('update') }); };
+  const offer = () => { if (reg.waiting && navigator.serviceWorker.controller) toast('Есть новая версия', { label: 'Обновить', run: () => { try { sessionStorage.updated = '1'; } catch { /* хранилище закрыто */ } toast('Обновляю…'); reg.waiting.postMessage('update'); } }); };
   offer();
   reg.addEventListener('updatefound', () => { const w = reg.installing; w.addEventListener('statechange', () => { if (w.state === 'installed') offer(); }); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
@@ -658,6 +723,7 @@ onVoices(() => { if (location.hash.startsWith('#/settings') && !view.contains(do
 // Список записей нужен до первого экрана, но зависшая база не должна мешать запуску
 await Promise.race([initAudio().catch(() => {}), new Promise(r => setTimeout(r, 1500))]);
 route();
+announceUpdate();
 setupWorker().catch(() => {});
 offlineCount().then(n => { offline.have = n; }).catch(() => {}).finally(download);
 navigator.storage?.persist?.().catch(() => {});
