@@ -5,9 +5,6 @@
   --read: 22px; --tabs: 58px;
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) {
-  --bg: #101413; --surface: #1a201e; --text: #e4e9e5; --muted: #9caaa4; --line: #2d3633;
-  --accent: #84cbbd; --on-accent: #0d211d; --mark: #21403a; --danger: #f0948c; --weight: 400; --paper: #101413; --edge: transparent; --bar: #101413; color-scheme: dark; } }
 :root[data-theme=dark] {
   --bg: #101413; --surface: #1a201e; --text: #e4e9e5; --muted: #9caaa4; --line: #2d3633;
   --accent: #84cbbd; --on-accent: #0d211d; --mark: #21403a; --danger: #f0948c; --weight: 400; --paper: #101413; --edge: transparent; --bar: #101413; color-scheme: dark; }

@@ -173,7 +173,7 @@ function settingsScreen() {
     <section><h2>Текст</h2>
       <div class="row"><span>Размер шрифта</span><span class="stepper"><button data-act="font" data-d="-1" aria-label="Меньше">А−</button><output>${s.font}</output><button data-act="font" data-d="1" aria-label="Больше">А+</button></span></div>
       <p class="sample">В начале сотворил Бог небо и землю.</p>
-      <h3>Тема</h3>${seg('theme', [['auto', 'Системная'], ['light', 'Пергамент'], ['dark', 'Тёмная']])}</section>
+      <h3>Тема</h3>${seg('theme', [['light', 'Пергамент'], ['dark', 'Тёмная']])}</section>
     <section><h2>Озвучка</h2>
       ${sourceButtons('Чтец')}
       <p class="note">Библию читают Александр Бондаренко и И. Прудовский, запись с сайта <a href="${ONLINE_PAGE}">predanie.ru</a>: нужен интернет, примерно 1 МБ за минуту. Без сети читает голос iPhone.</p>
@@ -476,10 +476,9 @@ document.addEventListener('change', e => {
 function applySettings() {
   const { font, theme } = state.settings;
   root.style.setProperty('--read', font + 'px');
-  if (theme === 'auto') delete root.dataset.theme; else root.dataset.theme = theme;
+  root.dataset.theme = theme;
   $('meta[name=theme-color]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
 }
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applySettings);
 
 // ---------- Навигация ----------
 function route() {

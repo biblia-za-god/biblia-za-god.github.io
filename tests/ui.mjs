@@ -191,7 +191,9 @@ await page.click('text=Псалтирь'); await page.click('.grid a >> nth=21')
 await page.click('[data-act=aa]'); for (let i = 0; i < 9; i++) await page.click('#aa [data-d="1"]');
 await wide(); await shot('6-big');
 await page.click('[data-act=back]'); await h1('Псалтирь');
-await page.click('[data-tab=settings]'); await page.click('text=Тёмная');
+await page.click('[data-tab=settings]'); await h1('Настройки'); assert.deepEqual(await page.locator('[data-act=theme]').allTextContents(), ['Пергамент', 'Тёмная']);
+await page.emulateMedia({ colorScheme: 'dark' }); assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()), '#eee6dc'); // от iPhone не зависит
+await page.click('text=Тёмная');
 await page.waitForFunction(() => document.querySelector('#offline').textContent.startsWith('Все книги'), null, { timeout: 30000 });
 await wide(); await shot('7-settings-dark');
 await page.click('[data-act=testVoice]'); await page.evaluate(() => speechSynthesis.end());
