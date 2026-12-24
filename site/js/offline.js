@@ -26,6 +26,10 @@ export function loadBook(id) {
   return memory.get(id);
 }
 
+// Время стихов в записях с predanie.ru; без него подсветка считается по длине текста
+let times;
+export const loadTimes = (id, ch) => (times ??= fetch('data/times.json').then(r => r.ok ? r.json() : {}).catch(() => { times = null; return {}; })).then(t => t[`${id}.${ch}`]);
+
 export async function offlineCount() {
   if (!hasCache) return 0;
   return (await (await caches.open(CACHE)).keys()).length;

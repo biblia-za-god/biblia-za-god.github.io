@@ -1,14 +1,16 @@
 import { BOOKS, PLAN } from '../data/index.js';
+import { NEWS, LATEST, unseen } from '../data/news.js';
 import { onlineUrl, onlineEnd, ONLINE_PAGE } from '../data/online.js';
 import { state, save, isDone, setDone, onSaveError } from './store.js';
 import * as P from './plan.js';
-import { loadBook, downloadAll, offlineCount } from './offline.js';
+import { loadBook, loadTimes, downloadAll, offlineCount } from './offline.js';
 import { sortNames, guessChapters, initAudio, hasAudio, bookAudio, audioStats, getAudio, saveAudio, deleteAudio, Recording } from './audio.js';
+import { makeBackup, readBackup } from './backup.js';
 import { openZip, guessBookOf } from './archive.js';
 import { Player, supported, russianVoices, onVoices } from './speech.js';
 
 const $ = s => document.querySelector(s);
-const view = $('#view'), playerBar = $('#player'), root = document.documentElement;
+const view = $('#view'), playerBar = $('#player'), sheet = $('#sheet'), root = document.documentElement;
 const byId = Object.fromEntries(BOOKS.map(b => [b.id, b]));
 const RATES = [0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 const FONT = { min: 18, max: 40, step: 2 };
@@ -22,6 +24,8 @@ let offline = { have: 0, total: BOOKS.length, failed: false };
 
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const I = {
+  share: svg('<path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/>'), plus: svg('<path d="M5 3.500h14a1.500 1.500 0 0 1 1.500 1.500v14a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 19V5A1.500 1.500 0 0 1 5 3.500zM12 8v8M8 12h8"/>'),
+  close: svg('<path d="M6 6l12 12M18 6L6 18"/>'), mark: svg('<path d="M7 4h10v16l-5-4-5 4z"/>'), moon: svg('<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.500z"/>'),
   back: svg('<path d="M15 5l-7 7 7 7"/>'), next: svg('<path d="M9 5l7 7-7 7"/>'), check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   play: svg('<path class="fill" d="M8 5v14l11-7z"/>'), pause: svg('<path class="fill" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>'),
   back10: '<span class="sec">−10</span>', fwd10: '<span class="sec">+10</span>',
@@ -45,7 +49,61 @@ onSaveError.handler = () => toast('Не удалось сохранить: в Sa
 // ---------- Экраны ----------
 const today = () => state.start ? P.dayIndex(state.start, P.todayISO()) : null;
 
+// ---------- Знакомство и установка ----------
+const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/.test(navigator.userAgent);
+let installPrompt = null; // Android и компьютер: браузер сам предлагает установку
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; const b = $('#install'); if (b) b.hidden = false; });
+let lookInside = false; // человек решил попробовать без установки
+
+function aboutScreen(first) {
+  const ios = `<ol class="steps"><li>Нажмите <b>«Поделиться»</b> ${I.share} внизу или вверху экрана. Если значка нет, сначала нажмите «•••».</li>
+    <li>Прокрутите список и выберите <b>«На экран “Домой”»</b> ${I.plus}</li><li>Нажмите <b>«Добавить»</b> и откройте приложение с новой иконки.</li></ol>
+    <p class="note">Если ссылка открылась внутри Telegram, Instagram или другого приложения, сначала откройте её в Safari или Chrome.</p>`;
+  const android = `<button class="btn primary wide" id="install" data-act="install"${installPrompt ? '' : ' hidden'}>Установить</button>
+    <ol class="steps"><li>Откройте эту страницу в Chrome.</li><li>Нажмите меню <b>⋮</b> справа вверху.</li><li>Выберите <b>«Установить приложение»</b> или <b>«Добавить на главный экран»</b>.</li></ol>`;
+  const part = (title, body, open) => `<details class="card"${open ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
+  view.innerHTML = `<header class="top hero">${first ? '' : `<a class="link" href="#/settings">${I.back}Настройки</a>`}<img src="icons/icon-192.png" alt="" width="84" height="84"><h1>Библия за год</h1>
+      <p class="lead">Читайте или слушайте понемногу каждый день. Бесплатно, без рекламы и регистрации.</p></header>
+    ${first ? '<div class="stack"><a class="btn primary" href="#how" data-act="how">Поставить на телефон</a><button class="btn" data-act="lookInside">Открыть в браузере</button></div>' : ''}
+    <div class="screens"><img src="about/today.jpg" alt="План на сегодня" width="390" height="844"><img src="about/read.jpg" alt="Чтение главы" width="390" height="844"></div>
+    <ul class="points"><li>${I.check}<span><b>План на 365 дней.</b> Каждый день несколько глав, прочитанное отмечается.</span></li>
+      <li>${I.check}<span><b>Читает живой голос.</b> Стих подсвечивается, есть таймер сна.</span></li>
+      <li>${I.check}<span><b>Работает без интернета.</b> Весь текст Синодального перевода сохраняется на телефоне. Для чтеца нужна сеть.</span></li>
+      <li>${I.check}<span><b>Крупный шрифт и тёмная тема.</b></span></li>
+      <li>${I.check}<span><b>Ничего о вас не собирает.</b> Отметки и закладки остаются на вашем телефоне.</span></li></ul>
+    <h2 id="how">Как поставить</h2><p>Магазин приложений не нужен, это займёт полминуты.</p>
+    ${part('iPhone и iPad', ios, isIOS || !isAndroid)}${part(isIOS || isAndroid ? 'Android' : 'Android и компьютер', android, !isIOS)}
+    ${first ? '<button class="btn wide" data-act="lookInside">Сначала посмотреть в браузере</button><p class="note">Отметки в браузере и в установленном приложении хранятся отдельно, поэтому план лучше начинать уже в приложении.</p>' : '<button class="btn primary wide" data-act="shareApp">Поделиться приложением</button>'}`;
+  view.querySelectorAll('.screens img').forEach(i => { i.onerror = () => i.remove(); }); // без сети снимков нет
+}
+async function shareApp() {
+  const url = location.origin + location.pathname, text = 'Библия за год: план на каждый день, можно читать и слушать. Бесплатно и без рекламы.';
+  if (navigator.share) return navigator.share({ title: 'Библия за год', text, url }).catch(() => {});
+  await navigator.clipboard.writeText(`${text}\n${url}`).then(() => toast('Ссылка скопирована'), () => toast(url));
+}
+
+// ---------- Что нового ----------
+const newsList = list => list.map(n => `<h3>${P.shortDate(n.id)}</h3><ul class="points">${n.items.map(([t, d]) => `<li>${I.check}<span><b>${t}:</b> ${d}</span></li>`).join('')}</ul>`).join('');
+function newsScreen() {
+  view.innerHTML = `<header class="top"><a class="link" href="#/settings">${I.back}Настройки</a><h1>Что нового</h1></header>${newsList(NEWS)}`;
+}
+/** Один раз после обновления: подтверждение и список изменений. Новичкам показывать нечего */
+function announceUpdate() {
+  let clicked = false;
+  try { clicked = sessionStorage.updated === '1'; delete sessionStorage.updated; } catch { /* хранилище закрыто */ }
+  const old = state.start || state.last, list = old ? unseen(state.seen) : [];
+  if (state.seen !== LATEST) { state.seen = LATEST; if (old) save(); }
+  if (list.length) {
+    sheet.innerHTML = `<h2 tabindex="-1" autofocus>${I.check}Приложение обновлено</h2>${newsList(list)}<button class="btn primary wide">Понятно</button>`;
+    sheet.onclick = e => { if (e.target === sheet || e.target.closest('button')) sheet.close(); };
+    sheet.showModal();
+  } else if (clicked) toast('Приложение обновлено');
+}
+
 function startScreen() {
+  if (!standalone && !lookInside) return aboutScreen(true);
   const iso = P.todayISO(), jan = `${+iso.slice(0, 4) + 1}-01-01`;
   view.innerHTML = `<header class="top"><h1>Библия за год</h1></header>
     <p class="lead">365 дней: каждый день Ветхий Завет и глава из Нового Завета или псалом. Когда начнём?</p>
@@ -54,7 +112,7 @@ function startScreen() {
       <button class="btn" data-act="start" data-date="${jan}">С 1 января ${jan.slice(0, 4)}</button>
       <label class="row">Другая дата <input type="date" id="startDate" value="${iso}"></label>
     </div>
-    <p class="note">Дату можно изменить в настройках. Чтобы приложение открывалось без интернета, в Safari нажмите «Поделиться» и выберите «На экран “Домой”».</p>`;
+    <p class="note">Дату можно изменить в настройках.</p>`;
 }
 
 function dayScreen(asked) {
@@ -116,7 +174,111 @@ function booksScreen() {
   }).join('')}</ul>`;
   view.innerHTML = `<header class="top"><h1>Библия</h1></header>
     ${l && byId[l.id] ? `<a class="btn primary wide" href="${readHref(l.id, l.ch, l.day)}">Продолжить: ${byId[l.id].short} ${l.ch}:${l.i + 1}</a>` : ''}
+    <a class="link" href="#/marks">${I.mark}&nbsp;Закладки${Object.keys(state.bookmarks).length ? `: ${Object.keys(state.bookmarks).length}` : ''}</a>
     ${group('ВЗ')}${group('НЗ')}`;
+}
+
+// ---------- Закладки ----------
+const verseRef = (id, ch, i) => `${byId[id].short} ${ch}:${i + 1}`;
+const markKey = (id, ch, i) => `${id}.${ch}.${i + 1}`;
+function setMark(id, ch, i, on) {
+  if (on) state.bookmarks[markKey(id, ch, i)] = Date.now(); else delete state.bookmarks[markKey(id, ch, i)];
+  save();
+  if (reader?.book.id === id && reader.ch === ch) view.querySelector(`#text [data-i="${i}"]`)?.classList.toggle('bm', on);
+}
+async function marksScreen() {
+  const list = Object.entries(state.bookmarks).sort((a, b) => b[1] - a[1]).map(([k]) => { const [id, ch, v] = k.split('.'); return { id, ch: +ch, i: v - 1 }; }).filter(m => byId[m.id]);
+  view.innerHTML = `<header class="top"><a class="link" href="#/books">${I.back}Все книги</a><h1>Закладки</h1></header>
+    ${list.length ? `<ul class="marks">${list.map(m => `<li><button data-act="openMark" data-id="${m.id}" data-ch="${m.ch}" data-i="${m.i}"><b>${verseRef(m.id, m.ch, m.i)}</b><span></span></button>
+      <button class="icon" data-act="delMark" data-id="${m.id}" data-ch="${m.ch}" data-i="${m.i}" aria-label="Убрать закладку ${verseRef(m.id, m.ch, m.i)}">${I.close}</button></li>`).join('')}</ul>`
+    : '<p>Пока нет. Откройте главу, нажмите на стих и удерживайте палец: появится меню с закладкой.</p>'}`;
+  const spans = [...view.querySelectorAll('.marks span')];
+  list.forEach((m, n) => loadBook(m.id).then(t => { spans[n].textContent = t[m.ch - 1]?.[m.i] ?? ''; }).catch(() => {}));
+}
+
+// Меню стиха: долгое нажатие (на компьютере — правая кнопка)
+let held = false, holdTimer;
+function verseMenu(p) {
+  if (sheet.open) return;
+  const { book, ch } = reader, i = +p.dataset.i, on = !!state.bookmarks[markKey(book.id, ch, i)];
+  const text = `${player.verses[i]} (${verseRef(book.id, ch, i)})`;
+  sheet.innerHTML = `<h2 tabindex="-1" autofocus>${verseRef(book.id, ch, i)}</h2><div class="stack"><button class="btn primary" value="mark">${I.mark}${on ? 'Убрать закладку' : 'Добавить закладку'}</button>
+    <button class="btn" value="copy">Скопировать стих</button>${navigator.share ? '<button class="btn" value="share">Поделиться</button>' : ''}<button class="btn" value="">Отмена</button></div>`;
+  sheet.onclick = async e => {
+    if (held) { held = false; return; } // это палец отпустили после удержания
+    const b = e.target.closest('button');
+    if (!b && e.target !== sheet) return;
+    sheet.close();
+    if (b?.value === 'mark') { setMark(book.id, ch, i, !on); toast(on ? 'Закладка убрана' : 'Закладка добавлена'); }
+    if (b?.value === 'copy') await navigator.clipboard.writeText(text).then(() => toast('Стих скопирован'), () => toast('Не удалось скопировать'));
+    if (b?.value === 'share') await navigator.share({ text }).catch(() => {});
+  };
+  sheet.showModal();
+}
+let holdAt = null;
+document.addEventListener('pointerdown', e => {
+  held = false; clearTimeout(holdTimer);
+  const p = e.isPrimary && e.button === 0 && e.target.closest('#text p');
+  if (!p) return;
+  holdAt = [e.clientX, e.clientY];
+  holdTimer = setTimeout(() => { if (reader && p.isConnected) { held = true; verseMenu(p); } }, 500);
+});
+document.addEventListener('pointermove', e => { if (holdAt && Math.hypot(e.clientX - holdAt[0], e.clientY - holdAt[1]) > 10) clearTimeout(holdTimer); });
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => clearTimeout(holdTimer));
+addEventListener('scroll', () => clearTimeout(holdTimer), { passive: true });
+document.addEventListener('contextmenu', e => { const p = reader && e.target.closest('#text p'); if (p) { e.preventDefault(); clearTimeout(holdTimer); verseMenu(p); } });
+
+// ---------- Резервная копия ----------
+async function saveBackup() {
+  const date = P.todayISO(), file = new File([makeBackup(state, date)], `Библия за год, копия ${date}.txt`, { type: 'text/plain' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); }
+    catch (e) { if (e.name !== 'AbortError') toast('Не удалось сохранить копию'); return; }
+  } else {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  state.backup = date; save();
+  if (location.hash.startsWith('#/settings')) { const y = scrollY; settingsScreen(); scrollTo(0, y); }
+  toast('Копия сохранена');
+}
+async function restoreBackup(file) {
+  const b = file.size < 5e6 ? readBackup(await file.text().catch(() => '')) : null;
+  if (!b) return toast('Это не резервная копия приложения');
+  const n = Object.keys(b.done).length, m = Object.keys(b.bookmarks).length;
+  if (!confirm(`${b.date ? `Копия от ${P.shortDate(b.date).replace(/\.?$/, '.')}` : 'Копия.'} Прочитано глав: ${n}, закладок: ${m}. Восстановить? Нынешние отметки и закладки останутся, дата начала плана и настройки возьмутся из копии.`)) return;
+  Object.assign(state.done, b.done);
+  state.bookmarks = { ...b.bookmarks, ...state.bookmarks };
+  Object.assign(state.settings, b.settings);
+  if (b.start) state.start = b.start;
+  if (b.last) state.last = b.last;
+  save(); applySettings(); tts.setRate(state.settings.rate); rec.setRate(state.settings.rate);
+  settingsScreen(); toast('Копия восстановлена');
+}
+
+// ---------- Таймер сна ----------
+let sleep = null, sleepTimer; // 'chapter' — до конца главы, число — когда остановиться
+const sleepLeft = () => `${Math.max(1, Math.ceil((sleep - Date.now()) / 60000))} мин`;
+const sleepOptions = () => (typeof sleep === 'number' ? `<option value="keep" selected>Осталось ${sleepLeft()}</option>` : '') +
+  [['', 'Выключен'], ['chapter', 'До конца главы'], [15, '15 минут'], [30, '30 минут'], [45, '45 минут'], [60, '1 час']].map(([v, t]) => `<option value="${v}"${v === (sleep ?? '') ? ' selected' : ''}>${t}</option>`).join('');
+function setSleep(v) {
+  if (v === 'keep') return;
+  clearTimeout(sleepTimer);
+  sleep = v === 'chapter' ? v : +v ? Date.now() + v * 60000 : null;
+  if (+v) sleepTimer = setTimeout(checkSleep, v * 60000 + 100);
+  showSleep();
+}
+function showSleep() {
+  const pill = playerBar.querySelector('.sleep'), sel = $('#sleep');
+  if (pill) { pill.hidden = !sleep; pill.lastChild.textContent = sleep === 'chapter' ? 'до конца главы' : sleep ? sleepLeft() : ''; }
+  if (sel && sel !== document.activeElement) sel.innerHTML = sleepOptions();
+}
+/** Экран может быть заблокирован, поэтому время сверяем и по ходу звука, а не только таймером */
+function checkSleep() {
+  if (typeof sleep !== 'number' || Date.now() < sleep) return false;
+  setSleep('');
+  if (player.playing) { player.pause(); toast('Таймер сна остановил чтение'); }
+  return true;
 }
 
 function bookScreen(b) {
@@ -173,7 +335,7 @@ function settingsScreen() {
     <section><h2>Текст</h2>
       <div class="row"><span>Размер шрифта</span><span class="stepper"><button data-act="font" data-d="-1" aria-label="Меньше">А−</button><output>${s.font}</output><button data-act="font" data-d="1" aria-label="Больше">А+</button></span></div>
       <p class="sample">В начале сотворил Бог небо и землю.</p>
-      <h3>Тема</h3>${seg('theme', [['auto', 'Системная'], ['light', 'Пергамент'], ['dark', 'Тёмная']])}</section>
+      <h3>Тема</h3>${seg('theme', [['light', 'Пергамент'], ['dark', 'Тёмная']])}</section>
     <section><h2>Озвучка</h2>
       ${sourceButtons('Чтец')}
       <p class="note">Библию читают Александр Бондаренко и И. Прудовский, запись с сайта <a href="${ONLINE_PAGE}">predanie.ru</a>: нужен интернет, примерно 1 МБ за минуту. Без сети читает голос iPhone.</p>
@@ -182,6 +344,9 @@ function settingsScreen() {
       ${voices.length ? `<label class="row">Голос <select id="voice"><option value="">Автоматически</option>${voices.map(() => '<option></option>').join('')}</select></label>` : '<p class="note">Русский голос не найден.</p>'}
       <button class="btn" data-act="testVoice">${I.play}Проверить голос</button>
       <p class="note">Голоса загружаются в iPhone: Настройки → Универсальный доступ → Устный контент → Голоса → Русский. Если звука нет, проверьте громкость и беззвучный режим. При блокировке экрана iPhone может остановить чтение.</p>`}</section>
+    <section><h2>Резервная копия</h2><p>Отметки, закладки и настройки хранятся только на этом телефоне. Сохраните их в файл, чтобы не потерять при смене телефона или удалении приложения.</p>
+      <div class="pair"><button class="btn" data-act="backup">Сохранить</button><label class="btn">Восстановить<input type="file" id="restore" class="sr" accept=".txt,.json,text/plain,application/json"></label></div>
+      <p class="note">${state.backup ? `Последняя копия: ${P.shortDate(state.backup).replace(/\.?$/, '.')} ` : ''}Свои записи MP3 в копию не входят.</p></section>
     <section><h2>Свои записи</h2><p>${audioStats().count ? `${P.plural(audioStats().count, 'глава', 'главы', 'глав')}, ${mb(audioStats().bytes)}.` : 'Пока нет.'}</p>
       <p class="note">Нужны, только если хотите слушать чтеца без интернета: скачайте главы на телефон и добавьте сюда.</p>
       <a class="btn" href="#/import">Загрузить записи</a>
@@ -191,7 +356,9 @@ function settingsScreen() {
       <button class="btn danger" data-act="reset">Сбросить отметки о прочтении</button></section>
     <section><h2>Работа без интернета</h2><p id="offline"></p>
       <button class="btn" data-act="download" id="dl" hidden>Докачать</button></section>
-    <p class="note">Синодальный перевод, 66 канонических книг. Источник: <a href="https://github.com/bibleapi/bibleapi-bibles-json">bibleapi-bibles-json</a>. Слова в квадратных скобках стоят так в исходном издании. Отметки хранятся только на этом устройстве.</p>`;
+    <section><h2>О приложении</h2><div class="pair"><a class="btn" href="#/news">Что нового</a><a class="btn" href="#/about">Как поставить</a></div>
+      <button class="btn wide gap" data-act="shareApp">Поделиться приложением</button><p class="note">Версия от ${P.shortDate(LATEST)}</p></section>
+    <p class="note">Синодальный перевод, 66 канонических книг. Источник: <a href="https://github.com/bibleapi/bibleapi-bibles-json">bibleapi-bibles-json</a>. Слова в квадратных скобках стоят так в исходном издании.</p>`;
   // Имена голосов приходят от системы — вставляем как текст, не как HTML
   const sel = $('#voice');
   if (sel) voices.forEach((v, i) => { const o = sel.options[i + 1]; o.value = v.voiceURI; o.textContent = v.name; o.selected = v.voiceURI === s.voice; });
@@ -303,23 +470,25 @@ async function readScreen(book, ch, day) {
     if (hasAudio(book.id, ch)) record = await getAudio(book.id, ch).catch(() => null);
     if (!record && navigator.onLine) record = onlineUrl(book.id, ch);
   }
+  const marks = record ? await loadTimes(book.id, ch) : null;
   if (seq !== loadSeq) return;
   const verses = text[ch - 1];
   player = record ? rec : tts;
   reader = { book, ch, day };
   const l = state.last;
-  const at = l && l.id === book.id && l.ch === ch ? l.i : 0;
+  const at = l && l.id === book.id && l.ch === ch ? Math.min(l.i, verses.length - 1) : 0;
 
   view.innerHTML = `<header class="readtop"><button class="icon" data-act="back" aria-label="Назад">${I.back}</button>
       <h1>${chapterTitle(book, ch)}</h1><button class="icon aa" data-act="aa" aria-label="Размер шрифта" aria-expanded="false">Аа</button></header>
     <div id="aa" hidden><span class="stepper"><button data-act="font" data-d="-1" aria-label="Меньше">А−</button><output>${state.settings.font}</output><button data-act="font" data-d="1" aria-label="Больше">А+</button></span>
-      ${sourceButtons(hasAudio(book.id, ch) ? 'Моя запись' : 'Чтец')}</div>
-    <article id="text">${verses.map((t, i) => `<p data-i="${i}"><sup>${i + 1}</sup>${t}</p>`).join('')}</article>
+      ${sourceButtons(hasAudio(book.id, ch) ? 'Моя запись' : 'Чтец')}
+      <label class="row">Таймер сна <select id="sleep">${sleepOptions()}</select></label></div>
+    <article id="text">${verses.map((t, i) => `<p data-i="${i}"${state.bookmarks[markKey(book.id, ch, i)] ? ' class="bm"' : ''}><sup>${i + 1}</sup>${t}</p>`).join('')}</article>
     <footer class="readend" id="readend"></footer>`;
   playerBar.hidden = false;
   document.body.classList.add('reading');
   if (record) {
-    rec.load(verses, record, at, at || l?.id === book.id && l.ch === ch ? l.t ?? 0 : 0, typeof record === 'string' ? onlineEnd(book.id, ch) : Infinity);
+    rec.load(verses, record, { index: at, time: at || l?.id === book.id && l.ch === ch ? l.t ?? 0 : 0, end: typeof record === 'string' ? onlineEnd(book.id, ch) : Infinity, marks });
     if ('mediaSession' in navigator && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: chapterTitle(book, ch), artist: 'Библия', artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] });
   } else tts.load(verses, chapterSpoken(book, ch), at);
   renderReadEnd();
@@ -362,7 +531,8 @@ function renderPlayer() {
     <button data-act="prev" aria-label="${r ? 'Назад на 10 секунд' : 'Предыдущий стих'}">${r ? I.back10 : I.prevV}</button>
     <button data-act="play" class="main"></button>
     <button data-act="next" aria-label="${r ? 'Вперёд на 10 секунд' : 'Следующий стих'}">${r ? I.fwd10 : I.nextV}</button>
-    <span class="pos"></span>`; }
+    <span class="pos"></span>
+    <button class="sleep" data-act="openAa" aria-label="Таймер сна" hidden>${I.moon}<span></span></button>`; showSleep(); }
   playerBar.querySelector('.rate').textContent = rateText(player.rate);
   const main = playerBar.querySelector('.main');
   main.innerHTML = player.playing ? I.pause : I.play;
@@ -376,8 +546,8 @@ function renderPos() {
 
 let shown = null;
 tts.onchange = rec.onchange = () => {
-  if (!reader) return;
-  renderPlayer();
+  if (!reader || (sleep && player.playing && checkSleep())) return;
+  renderPlayer(); showSleep();
   const el = view.querySelector(`[data-i="${player.index}"]`);
   if (el !== shown) {
     shown?.classList.remove('on');
@@ -394,13 +564,17 @@ function remember() {
 rec.ontime = () => {
   if (!reader || player !== rec) return;
   renderPos();
+  if (sleep) { checkSleep(); showSleep(); }
   if (Math.abs((state.last?.t ?? 0) - rec.time) >= 5) remember();
 };
 tts.onfinish = rec.onfinish = () => {
   if (!reader) return; // проверка голоса в настройках
   setDone(reader.book.id, reader.ch, true);
-  playAfterLoad = !!neighbour(1);
+  const asleep = sleep === 'chapter' || checkSleep();
+  if (asleep) setSleep('');
+  playAfterLoad = !asleep && !!neighbour(1);
   if (!go(1)) { renderReadEnd(); toast(reader.day != null ? 'Чтение на этот день закончено' : 'Конец Библии'); }
+  else if (asleep) toast('Таймер сна остановил чтение');
 };
 tts.onerror = rec.onerror = m => toast(m);
 // Запись не открылась (нет сети, файл повреждён) — продолжаем с того же стиха голосом телефона
@@ -416,7 +590,11 @@ rec.onfail = wasPlaying => {
 
 // ---------- Действия ----------
 const actions = {
-  start: el => { state.start = el.dataset.date; save(); route(); },
+  start: el => { state.start = el.dataset.date; state.seen = LATEST; save(); route(); download(); },
+  lookInside: () => { lookInside = true; route(); scrollTo(0, 0); },
+  how: (el, e) => { e.preventDefault(); $('#how').scrollIntoView({ behavior: 'smooth' }); },
+  install: async () => { const p = installPrompt; if (!p) return; installPrompt = null; $('#install').hidden = true; p.prompt(); },
+  shareApp: () => shareApp(),
   tick: el => { setDone(el.dataset.id, +el.dataset.ch, !isDone(el.dataset.id, +el.dataset.ch)); const y = scrollY; route(); scrollTo(0, y); },
   shift: () => {
     if (!confirm('Сдвинуть план так, чтобы первый непрочитанный день стал сегодняшним? Отметки сохранятся.')) return;
@@ -426,6 +604,10 @@ const actions = {
   back: () => { if (history.length > 1) history.back(); else location.replace(reader?.day != null ? '#/today' : '#/books'); },
   retry: () => route(),
   aa: el => { const p = $('#aa'); p.hidden = !p.hidden; el.setAttribute('aria-expanded', !p.hidden); },
+  openAa: () => { if ($('#aa').hidden) actions.aa($('.aa')); },
+  backup: () => saveBackup(),
+  openMark: el => { const { id, ch, i } = el.dataset; state.last = { id, ch: +ch, i: +i }; save(); location.hash = readHref(id, +ch); },
+  delMark: el => { const { id, ch, i } = el.dataset; setMark(id, +ch, +i, false); marksScreen(); },
   font: el => {
     const s = state.settings;
     s.font = Math.min(FONT.max, Math.max(FONT.min, s.font + el.dataset.d * FONT.step));
@@ -456,18 +638,21 @@ function unlock() { rec.unlock(); if (player !== tts || !reader) tts.unlock(); }
 if ('mediaSession' in navigator) for (const [k, f] of Object.entries({ play: () => rec.play(), pause: () => rec.pause(), seekbackward: () => rec.seek(-10), seekforward: () => rec.seek(10) })) { try { navigator.mediaSession.setActionHandler(k, () => { if (reader && player === rec) f(); }); } catch { /* не поддерживается */ } }
 
 document.addEventListener('click', e => {
+  if (held) { held = false; return; }
   const el = e.target.closest('[data-act]');
-  if (el) return actions[el.dataset.act](el);
+  if (el) return actions[el.dataset.act](el, e);
   const verse = e.target.closest('#text p');
   // Выделение текста для копирования не должно запускать озвучку
   if (verse && !String(getSelection())) { player.jump(+verse.dataset.i); if (!player.playing) player.play(); }
 });
 document.addEventListener('change', e => {
   const { id, value } = e.target;
+  if (id === 'sleep') { e.target.blur(); setSleep(value); toast(value === 'chapter' ? 'Чтение остановится в конце главы' : +value ? `Чтение остановится через ${sleepLeft()}` : 'Таймер сна выключен'); }
   if (id === 'rate') setRate(+value);
   if (id === 'voice') { state.settings.voice = value; save(); tts.setVoice(value); }
   if (id === 'zips' && e.target.files.length) importPicked([...e.target.files]);
   if (id === 'files' && e.target.files.length) uploadReview(byId[e.target.dataset.id], e.target.files);
+  if (id === 'restore' && e.target.files.length) { const f = e.target.files[0]; restoreBackup(f); e.target.value = ''; }
   if (id === 'manualBook' && value) location.hash = `#/files/${value}`;
   if (id === 'startDate' && value) { state.start = value; save(); if (!location.hash.startsWith('#/settings')) route(); else toast('Дата начала изменена'); }
 });
@@ -475,10 +660,9 @@ document.addEventListener('change', e => {
 function applySettings() {
   const { font, theme } = state.settings;
   root.style.setProperty('--read', font + 'px');
-  if (theme === 'auto') delete root.dataset.theme; else root.dataset.theme = theme;
+  root.dataset.theme = theme;
   $('meta[name=theme-color]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
 }
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applySettings);
 
 // ---------- Навигация ----------
 function route() {
@@ -494,6 +678,9 @@ function route() {
   if (name === 'plan') { setTab('plan'); planScreen(); }
   else if (name === 'books') { setTab('books'); booksScreen(); }
   else if (name === 'book' && book) { setTab('books'); bookScreen(book); }
+  else if (name === 'marks') { setTab('books'); marksScreen(); }
+  else if (name === 'about') { setTab('settings'); aboutScreen(false); }
+  else if (name === 'news') { setTab('settings'); newsScreen(); }
   else if (name === 'import') { setTab('settings'); importScreen(); }
   else if (name === 'files' && book) { setTab('settings'); filesScreen(book); }
   else if (name === 'settings') { setTab('settings'); settingsScreen(); }
@@ -512,6 +699,7 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------- Офлайн и обновления ----------
 async function download() {
+  if (!state.start && !state.last && !standalone) return; // просто зашли посмотреть — трафик не тратим
   offline.failed = false;
   try { offline.failed = !await downloadAll((have, total) => { offline.have = have; offline.total = total; showOffline(); }); }
   catch { offline.failed = true; }
@@ -524,7 +712,7 @@ async function setupWorker() {
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !busy) location.reload(); });
   const reg = await navigator.serviceWorker.register('sw.js');
-  const offer = () => { if (reg.waiting && navigator.serviceWorker.controller) toast('Есть новая версия', { label: 'Обновить', run: () => reg.waiting.postMessage('update') }); };
+  const offer = () => { if (reg.waiting && navigator.serviceWorker.controller) toast('Есть новая версия', { label: 'Обновить', run: () => { try { sessionStorage.updated = '1'; } catch { /* хранилище закрыто */ } toast('Обновляю…'); reg.waiting.postMessage('update'); } }); };
   offer();
   reg.addEventListener('updatefound', () => { const w = reg.installing; w.addEventListener('statechange', () => { if (w.state === 'installed') offer(); }); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
@@ -535,6 +723,7 @@ onVoices(() => { if (location.hash.startsWith('#/settings') && !view.contains(do
 // Список записей нужен до первого экрана, но зависшая база не должна мешать запуску
 await Promise.race([initAudio().catch(() => {}), new Promise(r => setTimeout(r, 1500))]);
 route();
+announceUpdate();
 setupWorker().catch(() => {});
 offlineCount().then(n => { offline.have = n; }).catch(() => {}).finally(download);
 navigator.storage?.persist?.().catch(() => {});

@@ -43,7 +43,10 @@ const h1 = t => page.locator('h1', { hasText: t }).waitFor();
 const wide = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'горизонтальная прокрутка');
 
 await page.goto(url);
-await h1('Библия за год'); await shot('1-start'); await wide();
+await h1('Библия за год'); await page.waitForSelector('text=Как поставить'); await shot('21-about'); await wide();
+assert.equal(await page.locator('details[open]').count(), 1); assert.equal(await page.locator('#sheet[open]').count(), 0);
+await page.waitForTimeout(300); assert.equal(await page.evaluate(async () => { let n = 0; for (const k of await caches.keys()) if (k.startsWith('bible-')) n += (await (await caches.open(k)).keys()).length; return n; }), 0, 'гостю тексты не качаем');
+await page.click('text=Открыть в браузере'); await page.waitForSelector('text=Когда начнём?'); await shot('1-start'); await wide();
 await page.click('text=Начать сегодня');
 await h1('Сегодня'); await wide();
 await page.click('[data-act=tick] >> nth=0');
@@ -82,6 +85,26 @@ await page.evaluate(n => speechSynthesis.cur.onboundary({ charIndex: n }), v4.le
 assert.equal(await page.textContent('.pos'), '5 / 25');
 await page.click('[data-act=play]'); await page.waitForTimeout(50); await page.click('[data-act=play]');
 assert.ok((await said()).text.startsWith((await v(4)).slice(5)), 'продолжение внутри предложения');
+// Закладка долгим нажатием; отпускание пальца не запускает стих и не закрывает меню
+const hold = async i => { await page.locator(`#text p >> nth=${i}`).scrollIntoViewIfNeeded(); const b = await page.locator(`#text p >> nth=${i}`).boundingBox(); await page.mouse.move(b.x + 60, b.y + 12); await page.mouse.down(); await page.waitForSelector('#sheet[open]'); await page.mouse.up(); };
+const before = await page.textContent('.pos');
+await hold(7); await page.waitForTimeout(100); await shot('17-sheet'); await wide();
+assert.equal(await page.locator('#sheet[open] h2').textContent(), 'Быт 2:8'); assert.equal(await page.textContent('.pos'), before);
+await page.click('text=Добавить закладку'); assert.equal(await page.locator('#text .bm').getAttribute('data-i'), '7');
+await hold(7); await page.click('text=Убрать закладку'); assert.equal(await page.locator('#text .bm').count(), 0);
+await hold(7); await page.click('text=Добавить закладку');
+// Таймер сна: голос iPhone, до конца главы
+await page.click('[data-act=aa]'); await page.selectOption('#sleep', 'chapter'); await page.click('[data-act=aa]');
+assert.equal((await page.textContent('.sleep')).trim(), 'до конца главы'); await wide();
+await page.click('#text p >> nth=24'); await page.waitForTimeout(150); await page.evaluate(() => speechSynthesis.end());
+await h1('От Матфея 1'); await page.waitForTimeout(200);
+assert.equal(await page.evaluate(() => speechSynthesis.speaking), false, 'таймер сна остановил чтение');
+assert.equal(await page.locator('.sleep:visible').count(), 0);
+await page.goto(url + '#/marks'); await h1('Закладки'); await page.waitForFunction(() => document.querySelector('.marks span')?.textContent.startsWith('И насадил')); await shot('18-marks'); await wide();
+await page.reload(); await page.click('[data-act=openMark]'); await h1('Бытие 2'); assert.equal(await page.textContent('.pos'), '8 / 25'); assert.equal(await page.locator('#text .bm').count(), 1);
+await page.goto(url + '#/marks'); await page.click('[data-act=delMark]'); await page.waitForSelector('text=Пока нет.');
+await page.goto(url + '#/today'); await page.click('[data-act=tick] >> nth=1'); await h1('Сегодня');
+await page.click('[data-act=tick] >> nth=1'); await page.click('.readings a >> nth=1'); await h1('Бытие 2');
 // Дочитать главу → отметка и переход к следующей
 await page.click('#text p >> nth=24'); await page.waitForTimeout(150);
 await page.evaluate(() => speechSynthesis.end());
@@ -121,7 +144,7 @@ await page.waitForFunction(() => /\d:/.test(document.querySelector('.pos').textC
 assert.ok(Math.abs(sec(await page.textContent('.pos')) - sec(left)) <= 2, 'продолжение с того же места');
 // Запись кончилась → следующая глава с записью → глава без записи голосом iPhone
 await page.click('[data-act=play]'); await page.click('#text p >> nth=21');
-for (let i = 0; i < 2; i++) await page.click('[data-act=next]');
+await page.evaluate(() => { for (let i = 0; i < 2; i++) document.querySelector('[data-act=next]').click(); });
 await h1('Руфь 2'); await page.waitForSelector('.main[aria-label=Пауза]');
 await h1('Руфь 3');
 await page.waitForFunction(() => speechSynthesis.said.at(-1).text.startsWith('Руфь. Глава 3. '));
@@ -137,8 +160,22 @@ await page.goto(url + '#/read/rut/3'); await h1('Руфь 3'); await page.waitFo
 await page.waitForTimeout(200); assert.equal(asked.length, 0, 'без нажатия трафика нет');
 await page.click('[data-act=play]'); await page.waitForFunction(() => /^−0:1\d/.test(document.querySelector('.pos').textContent));
 assert.match(asked[0], /kniga-ruf-2\/03-ruf\.mp3$/); await shot('14-online');
+// Таймер на время: останавливает по ходу звука, даже если обычный таймер не сработал
+await page.click('[data-act=aa]'); await page.selectOption('#sleep', '30'); await page.click('[data-act=aa]');
+assert.equal((await page.textContent('.sleep')).trim(), '30 мин'); await shot('19-sleep');
+await page.evaluate(() => { const n = Date.now; Date.now = () => n() + 31 * 60000; setTimeout(() => { Date.now = n; }, 1500); });
+await page.waitForSelector('.main[aria-label=Слушать]'); await page.waitForSelector('text=Таймер сна остановил чтение'); assert.equal(await page.locator('.sleep:visible').count(), 0);
+await page.waitForTimeout(1500); await page.click('[data-act=play]'); await page.waitForSelector('.main[aria-label=Пауза]');
 await page.click('#text p >> nth=16'); await page.click('[data-act=next]'); await h1('Руфь 4');
 await page.waitForSelector('.main[aria-label=Пауза]'); assert.match(asked.at(-1), /04-ruf\.mp3$/);
+// Подсветка идёт за голосом: в Мф 1 до второго стиха 22,7 с, а не доля от длины текста
+site3 = wav(254);
+await page.goto(url + '#/read/mat/1'); await h1('От Матфея 1'); await page.click('[data-act=play]');
+await page.waitForFunction(() => /^−4:/.test(document.querySelector('.pos').textContent)); // длина известна
+await page.click('[data-act=next]'); await page.waitForTimeout(400);
+assert.equal(await page.locator('#text .on').getAttribute('data-i'), '0', 'на 10-й секунде ещё первый стих');
+await page.click('#text p >> nth=1'); await page.waitForFunction(() => /^−3:5[01]/.test(document.querySelector('.pos').textContent));
+await page.click('[data-act=play]');
 // Тишина в конце файла не проигрывается
 site3 = wav(400);
 await page.goto(url + '#/read/2ch/1'); await h1('2-я Паралипоменон 1'); await page.click('[data-act=play]');
@@ -176,6 +213,26 @@ await page.waitForFunction(() => document.querySelector('.pos').textContent === 
 await page.goto(url + '#/settings'); await page.click('[data-act=delAudio]'); await page.waitForSelector('text=Пока нет.');
 rmSync(dir, { recursive: true });
 
+// Обновление: окно один раз, дальше — список в настройках
+await page.evaluate(() => { const s = JSON.parse(localStorage['bible.v1']); delete s.seen; localStorage['bible.v1'] = JSON.stringify(s); });
+await page.reload(); await page.waitForSelector('#sheet[open] >> text=Приложение обновлено'); await page.waitForTimeout(100); await shot('22-updated'); await wide();
+await page.click('text=Понятно'); await page.reload(); await h1('Настройки'); await page.waitForTimeout(100); assert.equal(await page.locator('#sheet[open]').count(), 0);
+await page.evaluate(() => { sessionStorage.updated = '1'; }); await page.reload(); await page.waitForSelector('#toast.show >> text=Приложение обновлено');
+await page.click('text=Что нового'); await h1('Что нового'); await wide(); await page.click('[data-tab=settings]'); await page.click('text=Как поставить'); await h1('Библия за год'); await page.waitForSelector('text=Поделиться приложением'); await wide();
+await page.click('[data-tab=settings]'); await h1('Настройки');
+// Резервная копия: сохранить, всё потерять, восстановить
+await page.evaluate(() => { const s = JSON.parse(localStorage['bible.v1']); s.bookmarks = { 'rom.8.28': 1 }; localStorage['bible.v1'] = JSON.stringify(s); delete Navigator.prototype.canShare; });
+await page.reload(); await h1('Настройки');
+await page.evaluate(() => { navigator.canShare = undefined; });
+const kept = await page.evaluate(() => JSON.parse(localStorage['bible.v1']));
+const [file] = await Promise.all([page.waitForEvent('download'), page.click('[data-act=backup]')]);
+const copy = readFileSync(await file.path()); await page.waitForSelector('text=Последняя копия:');
+await page.locator('text=Резервная копия').scrollIntoViewIfNeeded(); await shot('20-backup'); await wide();
+await page.evaluate(() => localStorage.clear()); await page.goto(url + '#/settings'); await page.reload(); await h1('Настройки');
+await page.setInputFiles('#restore', { name: 'x.txt', mimeType: 'text/plain', buffer: Buffer.from('чужой файл') }); await page.waitForSelector('text=Это не резервная копия');
+await page.setInputFiles('#restore', { name: 'копия.txt', mimeType: 'text/plain', buffer: copy }); await page.waitForSelector('text=Копия восстановлена');
+const back = await page.evaluate(() => JSON.parse(localStorage['bible.v1']));
+assert.deepEqual([back.start, back.done, back.bookmarks, back.last], [kept.start, kept.done, kept.bookmarks, { id: kept.last.id, ch: kept.last.ch, i: kept.last.i, t: kept.last.t }]); assert.ok(Object.keys(back.done).length > 0);
 // План, книги, настройки
 await page.click('[data-tab=plan]'); await h1('План'); assert.equal(await page.locator('.days li').count(), 365); await wide(); await shot('4-plan');
 await page.click('[data-tab=books]'); await h1('Библия'); await wide(); await shot('5-books');
@@ -183,7 +240,9 @@ await page.click('text=Псалтирь'); await page.click('.grid a >> nth=21')
 await page.click('[data-act=aa]'); for (let i = 0; i < 9; i++) await page.click('#aa [data-d="1"]');
 await wide(); await shot('6-big');
 await page.click('[data-act=back]'); await h1('Псалтирь');
-await page.click('[data-tab=settings]'); await page.click('text=Тёмная');
+await page.click('[data-tab=settings]'); await h1('Настройки'); assert.deepEqual(await page.locator('[data-act=theme]').allTextContents(), ['Пергамент', 'Тёмная']);
+await page.emulateMedia({ colorScheme: 'dark' }); assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()), '#eee6dc'); // от iPhone не зависит
+await page.click('text=Тёмная');
 await page.waitForFunction(() => document.querySelector('#offline').textContent.startsWith('Все книги'), null, { timeout: 30000 });
 await wide(); await shot('7-settings-dark');
 await page.click('[data-act=testVoice]'); await page.evaluate(() => speechSynthesis.end());
