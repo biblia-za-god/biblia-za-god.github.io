@@ -4,6 +4,7 @@ import { state, save, isDone, setDone, onSaveError } from './store.js';
 import * as P from './plan.js';
 import { loadBook, loadTimes, downloadAll, offlineCount } from './offline.js';
 import { sortNames, guessChapters, initAudio, hasAudio, bookAudio, audioStats, getAudio, saveAudio, deleteAudio, Recording } from './audio.js';
+import { makeBackup, readBackup } from './backup.js';
 import { openZip, guessBookOf } from './archive.js';
 import { Player, supported, russianVoices, onVoices } from './speech.js';
 
@@ -171,6 +172,34 @@ for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () 
 addEventListener('scroll', () => clearTimeout(holdTimer), { passive: true });
 document.addEventListener('contextmenu', e => { const p = reader && e.target.closest('#text p'); if (p) { e.preventDefault(); clearTimeout(holdTimer); verseMenu(p); } });
 
+// ---------- Резервная копия ----------
+async function saveBackup() {
+  const date = P.todayISO(), file = new File([makeBackup(state, date)], `Библия за год, копия ${date}.txt`, { type: 'text/plain' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); }
+    catch (e) { if (e.name !== 'AbortError') toast('Не удалось сохранить копию'); return; }
+  } else {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  state.backup = date; save();
+  if (location.hash.startsWith('#/settings')) { const y = scrollY; settingsScreen(); scrollTo(0, y); }
+  toast('Копия сохранена');
+}
+async function restoreBackup(file) {
+  const b = file.size < 5e6 ? readBackup(await file.text().catch(() => '')) : null;
+  if (!b) return toast('Это не резервная копия приложения');
+  const n = Object.keys(b.done).length, m = Object.keys(b.bookmarks).length;
+  if (!confirm(`${b.date ? `Копия от ${P.shortDate(b.date).replace(/\.?$/, '.')}` : 'Копия.'} Прочитано глав: ${n}, закладок: ${m}. Восстановить? Нынешние отметки и закладки останутся, дата начала плана и настройки возьмутся из копии.`)) return;
+  Object.assign(state.done, b.done);
+  state.bookmarks = { ...b.bookmarks, ...state.bookmarks };
+  Object.assign(state.settings, b.settings);
+  if (b.start) state.start = b.start;
+  if (b.last) state.last = b.last;
+  save(); applySettings(); tts.setRate(state.settings.rate); rec.setRate(state.settings.rate);
+  settingsScreen(); toast('Копия восстановлена');
+}
+
 // ---------- Таймер сна ----------
 let sleep = null, sleepTimer; // 'chapter' — до конца главы, число — когда остановиться
 const sleepLeft = () => `${Math.max(1, Math.ceil((sleep - Date.now()) / 60000))} мин`;
@@ -259,6 +288,9 @@ function settingsScreen() {
       ${voices.length ? `<label class="row">Голос <select id="voice"><option value="">Автоматически</option>${voices.map(() => '<option></option>').join('')}</select></label>` : '<p class="note">Русский голос не найден.</p>'}
       <button class="btn" data-act="testVoice">${I.play}Проверить голос</button>
       <p class="note">Голоса загружаются в iPhone: Настройки → Универсальный доступ → Устный контент → Голоса → Русский. Если звука нет, проверьте громкость и беззвучный режим. При блокировке экрана iPhone может остановить чтение.</p>`}</section>
+    <section><h2>Резервная копия</h2><p>Отметки, закладки и настройки хранятся только на этом телефоне. Сохраните их в файл, чтобы не потерять при смене телефона или удалении приложения.</p>
+      <div class="pair"><button class="btn" data-act="backup">Сохранить</button><label class="btn">Восстановить<input type="file" id="restore" class="sr" accept=".txt,.json,text/plain,application/json"></label></div>
+      <p class="note">${state.backup ? `Последняя копия: ${P.shortDate(state.backup).replace(/\.?$/, '.')} ` : ''}Свои записи MP3 в копию не входят.</p></section>
     <section><h2>Свои записи</h2><p>${audioStats().count ? `${P.plural(audioStats().count, 'глава', 'главы', 'глав')}, ${mb(audioStats().bytes)}.` : 'Пока нет.'}</p>
       <p class="note">Нужны, только если хотите слушать чтеца без интернета: скачайте главы на телефон и добавьте сюда.</p>
       <a class="btn" href="#/import">Загрузить записи</a>
@@ -268,7 +300,7 @@ function settingsScreen() {
       <button class="btn danger" data-act="reset">Сбросить отметки о прочтении</button></section>
     <section><h2>Работа без интернета</h2><p id="offline"></p>
       <button class="btn" data-act="download" id="dl" hidden>Докачать</button></section>
-    <p class="note">Синодальный перевод, 66 канонических книг. Источник: <a href="https://github.com/bibleapi/bibleapi-bibles-json">bibleapi-bibles-json</a>. Слова в квадратных скобках стоят так в исходном издании. Отметки хранятся только на этом устройстве.</p>`;
+    <p class="note">Синодальный перевод, 66 канонических книг. Источник: <a href="https://github.com/bibleapi/bibleapi-bibles-json">bibleapi-bibles-json</a>. Слова в квадратных скобках стоят так в исходном издании.</p>`;
   // Имена голосов приходят от системы — вставляем как текст, не как HTML
   const sel = $('#voice');
   if (sel) voices.forEach((v, i) => { const o = sel.options[i + 1]; o.value = v.voiceURI; o.textContent = v.name; o.selected = v.voiceURI === s.voice; });
@@ -386,7 +418,7 @@ async function readScreen(book, ch, day) {
   player = record ? rec : tts;
   reader = { book, ch, day };
   const l = state.last;
-  const at = l && l.id === book.id && l.ch === ch ? l.i : 0;
+  const at = l && l.id === book.id && l.ch === ch ? Math.min(l.i, verses.length - 1) : 0;
 
   view.innerHTML = `<header class="readtop"><button class="icon" data-act="back" aria-label="Назад">${I.back}</button>
       <h1>${chapterTitle(book, ch)}</h1><button class="icon aa" data-act="aa" aria-label="Размер шрифта" aria-expanded="false">Аа</button></header>
@@ -511,6 +543,7 @@ const actions = {
   retry: () => route(),
   aa: el => { const p = $('#aa'); p.hidden = !p.hidden; el.setAttribute('aria-expanded', !p.hidden); },
   openAa: () => { if ($('#aa').hidden) actions.aa($('.aa')); },
+  backup: () => saveBackup(),
   openMark: el => { const { id, ch, i } = el.dataset; state.last = { id, ch: +ch, i: +i }; save(); location.hash = readHref(id, +ch); },
   delMark: el => { const { id, ch, i } = el.dataset; setMark(id, +ch, +i, false); marksScreen(); },
   font: el => {
@@ -557,6 +590,7 @@ document.addEventListener('change', e => {
   if (id === 'voice') { state.settings.voice = value; save(); tts.setVoice(value); }
   if (id === 'zips' && e.target.files.length) importPicked([...e.target.files]);
   if (id === 'files' && e.target.files.length) uploadReview(byId[e.target.dataset.id], e.target.files);
+  if (id === 'restore' && e.target.files.length) { const f = e.target.files[0]; restoreBackup(f); e.target.value = ''; }
   if (id === 'manualBook' && value) location.hash = `#/files/${value}`;
   if (id === 'startDate' && value) { state.start = value; save(); if (!location.hash.startsWith('#/settings')) route(); else toast('Дата начала изменена'); }
 });

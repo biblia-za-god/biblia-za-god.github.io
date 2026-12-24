@@ -210,6 +210,19 @@ await page.waitForFunction(() => document.querySelector('.pos').textContent === 
 await page.goto(url + '#/settings'); await page.click('[data-act=delAudio]'); await page.waitForSelector('text=Пока нет.');
 rmSync(dir, { recursive: true });
 
+// Резервная копия: сохранить, всё потерять, восстановить
+await page.evaluate(() => { const s = JSON.parse(localStorage['bible.v1']); s.bookmarks = { 'rom.8.28': 1 }; localStorage['bible.v1'] = JSON.stringify(s); delete Navigator.prototype.canShare; });
+await page.reload(); await h1('Настройки');
+await page.evaluate(() => { navigator.canShare = undefined; });
+const kept = await page.evaluate(() => JSON.parse(localStorage['bible.v1']));
+const [file] = await Promise.all([page.waitForEvent('download'), page.click('[data-act=backup]')]);
+const copy = readFileSync(await file.path()); await page.waitForSelector('text=Последняя копия:');
+await page.locator('text=Резервная копия').scrollIntoViewIfNeeded(); await shot('20-backup'); await wide();
+await page.evaluate(() => localStorage.clear()); await page.goto(url + '#/settings'); await page.reload(); await h1('Настройки');
+await page.setInputFiles('#restore', { name: 'x.txt', mimeType: 'text/plain', buffer: Buffer.from('чужой файл') }); await page.waitForSelector('text=Это не резервная копия');
+await page.setInputFiles('#restore', { name: 'копия.txt', mimeType: 'text/plain', buffer: copy }); await page.waitForSelector('text=Копия восстановлена');
+const back = await page.evaluate(() => JSON.parse(localStorage['bible.v1']));
+assert.deepEqual([back.start, back.done, back.bookmarks, back.last], [kept.start, kept.done, kept.bookmarks, { id: kept.last.id, ch: kept.last.ch, i: kept.last.i, t: kept.last.t }]); assert.ok(Object.keys(back.done).length > 0);
 // План, книги, настройки
 await page.click('[data-tab=plan]'); await h1('План'); assert.equal(await page.locator('.days li').count(), 365); await wide(); await shot('4-plan');
 await page.click('[data-tab=books]'); await h1('Библия'); await wide(); await shot('5-books');

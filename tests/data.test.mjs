@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { BOOKS, PLAN } from '../site/data/index.js';
 import { guessChapters, verseStarts, markedStarts } from '../site/js/audio.js';
 import { guessBook, guessBookOf } from '../site/js/archive.js';
+import { makeBackup, readBackup } from '../site/js/backup.js';
 import { onlineUrl, onlineEnd } from '../site/data/online.js';
 import * as P from '../site/js/plan.js';
 
@@ -92,6 +93,16 @@ test('точное время стихов: по одному на стих, п�
   assert.deepEqual(wrong, []);
   assert.ok(Math.abs(markedStarts(times['mat.1'], 25, 253.7, 2)[1] - 22.7) < .5); // длинное вступление перед главой
   assert.equal(markedStarts(times['mat.1'], 25, 200, 2), null); // другая запись
+});
+
+test('резервная копия: туда и обратно, чужое и опасное отбрасывается', () => {
+  const s = { start: '2027-01-01', done: { 'gen.1': 1, 'psa.150': 1 }, bookmarks: { 'rom.8.28': 5 }, last: { id: 'jon', ch: 2, i: 3, day: 4, t: 9 }, settings: { font: 22, theme: 'dark', rate: 1.25, voice: 'x', source: 'tts' } };
+  const b = readBackup(makeBackup(s, '2026-12-24'));
+  assert.deepEqual([b.start, b.done, b.bookmarks, b.last, b.date], [s.start, s.done, s.bookmarks, s.last, '2026-12-24']);
+  assert.deepEqual(b.settings, { font: 22, theme: 'dark', rate: 1.25, source: 'tts' });
+  for (const bad of ['', 'текст', '{}', '[]', 'null', '{"app":"другое"}']) assert.equal(readBackup(bad), null);
+  const x = readBackup(JSON.stringify({ app: 'Библия за год', start: '"><img src=x>', done: { 'gen.51': 1, 'xxx.1': 1, 'constructor.1': 1, 'gen.<b>': 1 }, bookmarks: { 'gen.1.<b>': 1 }, last: { id: 'gen', ch: 99, i: 0 }, settings: { font: 999, theme: 'x', rate: 9 } }));
+  assert.deepEqual(x, { date: null, start: null, settings: {}, done: {}, bookmarks: {}, last: null });
 });
 
 test('глава по слову «Глава»', () => {
