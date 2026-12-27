@@ -1,0 +1,46 @@
+:root{color-scheme:dark;--ink:#f6eadb;--dim:#d3bfa7;--bar:rgb(35 23 15/.80);--line:rgb(246 234 219/.17);--hot:#f0a75a}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:#17100b;color:var(--ink);font:16px/1.4 Commissioner,"Segoe UI",system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 2.5s}
+.ready canvas{opacity:1}
+.ui{transition:opacity .8s}
+.idle .ui{opacity:0;pointer-events:none}.idle{cursor:none}
+header{position:fixed;left:max(20px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top));text-shadow:0 1px 14px rgb(20 10 4/.75),0 0 2px rgb(20 10 4/.5);pointer-events:none}
+#clock{display:block;font-weight:200;font-size:clamp(46px,8vw,84px);line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#info{margin:6px 0 0 3px;font-size:16px}
+#load{position:fixed;inset:auto 20% 50%;height:3px;background:var(--line);border-radius:2px;overflow:hidden;transition:opacity 1s}
+#load i{display:block;height:100%;width:0;background:var(--hot)}
+.ready #load{opacity:0}
+button,select{font:inherit;color:inherit;min-height:44px;border:1px solid var(--line);background:none;border-radius:12px;padding:0 14px;cursor:pointer}
+select{background:#2c1e14}
+button:hover{border-color:var(--dim)}
+button[aria-pressed=true],button[aria-expanded=true]{background:var(--ink);color:#2a1a10;border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+svg{width:22px;height:22px;fill:currentColor;flex:none}
+.w,.x,.l{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+[aria-pressed=false] .w,[aria-pressed=true] .x{display:none}
+#begin{position:fixed;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 84px);translate:-50% 0;display:flex;align-items:center;gap:10px;min-height:54px;padding:0 26px 0 20px;border-radius:27px;border:0;background:var(--ink);color:#2a1a10;font-weight:500;font-size:17px;white-space:nowrap;box-shadow:0 8px 30px rgb(15 7 2/.5)}
+footer{position:fixed;left:50%;translate:-50% 0;bottom:max(16px,env(safe-area-inset-bottom));width:min(660px,calc(100% - 24px));display:grid;justify-items:center;gap:10px}
+nav,#panel{background:var(--bar);border:1px solid var(--line);border-radius:20px}
+nav{display:flex;gap:6px;padding:6px}
+nav button{display:flex;align-items:center;justify-content:center;gap:6px;border-color:transparent;min-width:48px;border-radius:14px}
+#panel{width:100%;padding:16px;display:grid;gap:14px;max-height:calc(100dvh - 190px);overflow-y:auto}
+.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.row>label{color:var(--dim)}
+.time label{flex:none}.time input{flex:1 1 200px}
+fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%}
+legend{float:left;width:72px;color:var(--dim)}
+fieldset label{position:relative;flex:1 1 auto;display:grid;place-items:center;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+fieldset input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+fieldset label:has(:checked){background:var(--ink);color:#2a1a10}
+fieldset label:has(:focus-visible){outline:2px solid var(--hot);outline-offset:2px}
+.vol label{flex:1 1 150px;display:grid}
+#city{flex:1}
+input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:44px;background:none;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--trk,rgb(246 234 219/.3))}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--trk,rgb(246 234 219/.3))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--ink);border:0}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--ink);border:0}
+@media(max-width:520px){fieldset label{padding:0 7px;font-size:15px}legend{width:100%;float:none;padding:0}.time label{width:100%}}
+body:has(#panel:not([hidden])) header{opacity:0}
