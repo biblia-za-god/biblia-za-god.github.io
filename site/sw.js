@@ -23,7 +23,6 @@ self.addEventListener('message', e => { if (e.data === 'update') self.skipWaitin
 self.addEventListener('fetch', e => {
   const { request } = e;
   if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
-  if (new URL(request.url).pathname.startsWith('/kamin/')) return; // отдельная страница, не часть приложения
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const hit = await cache.match(request.mode === 'navigate' ? './' : request);

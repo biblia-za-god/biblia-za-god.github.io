@@ -29,8 +29,6 @@ PWA для чтения и прослушивания Библии (Синода
 | `site/sw.js` | офлайн-оболочка |
 | `site/data/` | тексты и план, создаются скриптом |
 | `tools/build-data.mjs` | `rst.json` → `site/data/` |
-| `site/kamin/` | отдельная страница «Камин у озера»: живая сцена с музыкой, время и сезон по часам |
-| `tools/kamin/` | скрипты Blender (`pip install bpy OpenEXR pillow`), из которых получены слои `site/kamin/img/` |
 
 ## Разработка
 
